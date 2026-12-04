@@ -18,4 +18,8 @@ export const studentCodeOf=(value:unknown):string=>{
   if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确，请使用2–20位大写字母、数字、下划线或连字符。");
   return value;
 };
-export const csvCell=(value:unknown)=>`"${String(value??"").replace(/"/g,'""')}"`;
+export const csvCell=(value:unknown)=>{
+  const raw=String(value??"");
+  const safe=typeof value==="string"&&/^[\\u0000-\\u0020]*[=+\\-@]/u.test(raw)?`\'${raw}`:raw;
+  return `"${safe.replace(/"/g,'""')}"`;
+};
