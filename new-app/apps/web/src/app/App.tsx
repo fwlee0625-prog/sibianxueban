@@ -68,11 +68,11 @@ export default function App() {
     void (async()=>{
       try{
         const status=await fetchStatus();
-        const data=await fetchRecords();
+        const data=await fetchRecords(studentCode||undefined);
         if(!alive)return;
         setAiConfigured(status.data.aiConfigured);
         setTeacherAuthenticated(status.data.teacherAuthenticated);
-        setRecords(data.records);
+        setRecords(data.records);\n        if(data.truncated)setPageError("当前访客会话关联的记录超过5000条，列表只显示最近5000条。请使用教师端筛选或导出完整数据。");
       }catch(error){if(alive)setPageError(errorText(error));}
     })();
     return ()=>{alive=false;};
@@ -113,7 +113,7 @@ export default function App() {
       setPageError("学习编号请使用1–24位字母、数字、中文、下划线或连字符。");return;
     }
     setStudentCode(normalized);setPageError("");
-    try{await refreshRecords();}catch(error){setPageError(errorText(error));}
+    try{const result=await fetchRecords(normalized);setRecords(result.records);if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");}catch(error){setPageError(errorText(error));}
   }
   async function openLesson(lessonId:number){
     if(!studentCode){setPageError("请先设置学习编号，再开始课程。");return;}
