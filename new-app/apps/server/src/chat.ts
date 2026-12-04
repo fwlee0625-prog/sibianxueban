@@ -95,6 +95,7 @@ async function execute(owner:string,recordId:string,input:ChatInput):Promise<Cha
     const prepared={...record,messages:[...record.messages,userMessage]};
     record=persistChatRecord(scoped.owner,prepared,scoped.revision);
   }
+  if(record.messages[record.messages.length-1]?.id!==input.messageId) throw new AppError(409,"CHAT_ORDER_CONFLICT","已有另一条消息正在处理，请等待回复后再继续。");
   checkUsage(record.learnerId);
   const modelResult=await callModel(record,input.stage);
   const latest=getScopedRecordForStudent(owner,input.studentCode,recordId);
