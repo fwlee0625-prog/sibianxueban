@@ -2,12 +2,13 @@ import { Router } from "express";
 import { getVisitorOwner, isTeacher } from "../auth.js";
 import { submitChat } from "../chat.js";
 import { AppError } from "../errors.js";
+import { lessonRules } from "../lesson-rules.js";
 import {
   confirmContext, createLearningRecord, getRecordForStudent, importTaskCopies,
   listAccessibleRecords, redeemRecoveryCode, reopenLearningRecord, saveDraft,
   saveInitialAttempt, submitLearningRecord,
 } from "../records.js";
-import { bodyOf, recordIdOf, studentCodeOf, wrap } from "./shared.js";
+import { bodyOf, csvCell, recordIdOf, studentCodeOf, wrap } from "./shared.js";
 
 const router=Router();
 router.get("/status",wrap(async(req,res)=>{
@@ -82,6 +83,19 @@ router.get("/student/export",wrap(async(req,res)=>{
   const result=listAccessibleRecords(owner,studentCode);
   if(result.truncated) throw new AppError(413,"EXPORT_TOO_LARGE","当前学习记录超过导出上限，请联系教师协助导出。");
   const records=result.records;
+  if(req.query.format==="csv"){
+    const headers=["学习编号","课时","课程","状态","提示等级","独立初答","初答类型","初答时间","任务单字段(JSON)","对话历史(JSON)","过程版本(JSON)","学习事件(JSON)","前课成果(JSON)","创建时间","更新时间","提交时间","版本元数据(JSON)"];
+    const rows=[headers,...records.map(record=>[
+      record.studentCode,record.lessonId,lessonRules.find(lesson=>lesson.id===record.lessonId)?.title??record.lessonId,
+      record.status,record.level,record.initialAttempt?.text??"",record.initialAttempt?.kind??"",
+      record.initialAttempt?.time??"",JSON.stringify(record.fields),JSON.stringify(record.messages),
+      JSON.stringify(record.revisions),JSON.stringify(record.events),JSON.stringify(record.context),
+      record.createdAt,record.updatedAt,record.submittedAt??"",JSON.stringify(record.metadata),
+    ])];
+    res.type("text/csv; charset=utf-8").setHeader("Content-Disposition",`attachment; filename="sibian-${encodeURIComponent(studentCode)}.csv"`);
+    res.send("\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"));
+    return;
+  }
   res.setHeader("Content-Disposition",`attachment; filename="sibian-${encodeURIComponent(studentCode)}.json"`);
   res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),records});
 }));
