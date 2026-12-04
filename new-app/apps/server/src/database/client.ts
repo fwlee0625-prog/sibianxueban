@@ -1,11 +1,13 @@
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 import { env } from "../config/env.js";
 import { schemaSql } from "./schema.js";
 
-const databasePath = resolve(env.DATABASE_PATH);
+const workspaceRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const databasePath = resolve(workspaceRoot, env.DATABASE_PATH);
 mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
 export const db = new Database(databasePath);
 db.pragma("journal_mode = WAL");
