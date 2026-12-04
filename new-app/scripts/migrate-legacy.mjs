@@ -26,6 +26,7 @@ const targetDirectory=dirname(targetPath);
 mkdirSync(targetDirectory,{recursive:true,mode:0o700});
 const targetExists=existsSync(targetPath);
 const target=new Database(targetPath);
+chmodSync(targetPath,0o600);
 source.pragma("busy_timeout=5000");
 target.pragma("journal_mode=WAL");
 target.pragma("foreign_keys=ON");
