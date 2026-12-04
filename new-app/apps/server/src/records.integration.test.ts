@@ -16,6 +16,7 @@ process.env.SESSION_SECRET="sibian-test-session-secret-at-least-32-characters";
 
 const records=await import("./records.js");
 const teacherRecords=await import("./services/teacher-record-service.js");
+const recoveryService=await import("./services/learner-recovery-service.js");
 const database=testDbState.db as {exec:(sql:string)=>void};
 
 beforeEach(()=>{
@@ -59,12 +60,12 @@ describe("learning record service integration",()=>{
   it("redeems a recovery code once and binds the new session to the original learner",()=>{
     const owner="visitor:old-device",studentCode="S2026_03";
     const record=records.createLearningRecord(owner,studentCode,1);
-    const recovery=records.createRecoveryCode(record.learnerId,studentCode);
-    const restored=records.redeemRecoveryCode("visitor:new-device",recovery.code);
+    const recovery=recoveryService.createRecoveryCode(record.learnerId,studentCode);
+    const restored=recoveryService.redeemRecoveryCode("visitor:new-device",recovery.code);
     expect(restored.studentCode).toBe(studentCode);
     expect(restored.learnerId).toBe(record.learnerId);
     expect(records.getRecordForStudent("visitor:new-device",studentCode,record.id).id).toBe(record.id);
-    expectError(()=>records.redeemRecoveryCode("visitor:third-device",recovery.code),"RECOVERY_CODE_EXPIRED");
+    expectError(()=>recoveryService.redeemRecoveryCode("visitor:third-device",recovery.code),"RECOVERY_CODE_EXPIRED");
   });
 
   it("stores confirmed previous-lesson context as a snapshot",()=>{
