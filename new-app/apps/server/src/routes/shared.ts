@@ -20,6 +20,6 @@ export const studentCodeOf=(value:unknown):string=>{
 };
 export const csvCell=(value:unknown)=>{
   const raw=String(value??"");
-  const safe=typeof value==="string"&&/^[\\u0000-\\u0020]*[=+\\-@]/u.test(raw)?`\'${raw}`:raw;
+  const safe=typeof value==="string"&&/^[\x00-\x20]*[=+\-@]/u.test(raw)?"'"+raw:raw;
   return `"${safe.replace(/"/g,'""')}"`;
 };
