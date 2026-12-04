@@ -4,10 +4,12 @@ import { submitChat } from "../chat.js";
 import { AppError } from "../errors.js";
 import { lessonRules } from "../lesson-rules.js";
 import {
-  confirmContext, createLearningRecord, getRecordForStudent, importTaskCopies,
-  listAccessibleRecords, redeemRecoveryCode, reopenLearningRecord, saveDraft,
+  confirmContext, createLearningRecord, getRecordForStudent,
+  listAccessibleRecords, reopenLearningRecord, saveDraft,
   saveInitialAttempt, submitLearningRecord,
 } from "../records.js";
+import { importTaskCopies } from "../services/task-import-service.js";
+import { redeemRecoveryCode } from "../services/learner-recovery-service.js";
 import { bodyOf, csvCell, recordIdOf, studentCodeOf, wrap } from "./shared.js";
 
 const router=Router();
