@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+process.umask(0o077);
 const workspaceRoot=fileURLToPath(new URL("../",import.meta.url));
 dotenv.config({path:resolve(workspaceRoot,".env")});
 
