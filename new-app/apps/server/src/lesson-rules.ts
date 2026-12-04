@@ -11,6 +11,10 @@ export const lessonRules: LessonRule[] = [
 ];
 export const validStudentCode = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Z0-9_-]{2,20}$/.test(value);
+export const validLegacyStudentCode = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-zA-Z0-9_\\-一-鿿]{1,24}$/.test(value);
+export const validAccessibleStudentCode = (value: unknown): value is string =>
+  validStudentCode(value) || validLegacyStudentCode(value);
 export const validLessonId = (value: unknown): value is LessonId =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
 export function meaningfulAttempt(value: unknown): value is string {
