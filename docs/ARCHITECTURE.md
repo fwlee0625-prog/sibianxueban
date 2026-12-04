@@ -88,7 +88,9 @@ new-app/
 
 ### Services / Repositories
 - `services/learning-record-service.ts` 负责任务单保存、初答、前课成果快照、提交和重新修改等领域用例。
-- `services/teacher-record-service.ts` 暴露教师记录查询用例。\n- `services/task-import-service.ts` 负责校验并创建 JSON 任务副本。\n- `services/learner-recovery-service.ts` 负责恢复码签发、哈希校验、一次性消费和设备绑定。
+- `services/teacher-record-service.ts` 暴露教师记录查询用例。
+- `services/task-import-service.ts` 负责校验并创建 JSON 任务副本。
+- `services/learner-recovery-service.ts` 负责恢复码签发、哈希校验、一次性消费和设备绑定。
 - `repositories/learning-record-repository.ts` 负责学习记录读取、创建、乐观锁更新和学习者访问范围 SQL。
 - `repositories/teacher-record-repository.ts` 负责教师记录分页、摘要、详情 SQL 查询。
 - `records.ts` 现在只保留领域类型和兼容导出，作为内部模块的门面。恢复码与任务副本导入分别位于独立 Service。
