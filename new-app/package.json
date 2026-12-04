@@ -18,6 +18,7 @@
     "typescript": "^5.7.3"
   },
   "dependencies": {
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "better-sqlite3": "^11.8.1"
   }
 }
