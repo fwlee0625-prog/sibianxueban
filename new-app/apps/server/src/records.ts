@@ -265,7 +265,7 @@ export function listTeacherRecordSummaries(options:{studentCode?:string|undefine
       text:row.initial_attempt_text,
       kind:row.initial_attempt_kind==="difficulty"?"difficulty":"answer",
       time:row.initial_attempt_time??row.updated_at,
-      provenance:row.initial_attempt_provenance==="legacy"?"legacy":"before_ai",
+      provenance:row.initial_attempt_provenance==="before_ai"?"before_ai":"legacy",
     }}:{}),
     messageCount:row.message_count??0,revisionCount:row.revision_count??0,eventCount:row.event_count??0,
     ...(row.submitted_at?{submittedAt:row.submitted_at}:{}),
