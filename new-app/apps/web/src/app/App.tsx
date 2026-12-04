@@ -110,10 +110,13 @@ export default function App() {
     setSaveState("idle");setPageError("");setChatText("");setPendingMessageId("");setShowHistory(false);
   }
   async function chooseStudentCode(){
-    const normalized=codeInput.trim();
-    if(!/^[A-Za-z0-9_\-\u4e00-\u9fff]{1,24}$/.test(normalized)){
-      setPageError("学习编号请使用1–24位字母、数字、中文、下划线或连字符。");return;
+    const normalized=codeInput.trim().toUpperCase();
+    if(!/^[A-Z0-9_-]{2,20}$/.test(normalized)){
+      setPageError("学习编号请使用2–20位大写字母、数字、下划线或连字符。");return;
     }
+    setStudentCode(normalized);setCodeInput(normalized);setPageError("");
+    try{const result=await fetchRecords(normalized);setRecords(result.records);if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");}catch(error){setPageError(errorText(error));}
+  }
     setStudentCode(normalized);setPageError("");
     try{const result=await fetchRecords(normalized);setRecords(result.records);if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");}catch(error){setPageError(errorText(error));}
   }
