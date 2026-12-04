@@ -58,12 +58,15 @@ function writeRecord(owner: string, record: LearningRecord, expectedRevision: nu
   if (result.changes !== 1) throw new AppError(409,"RECORD_BUSY","记录刚刚发生更新，请刷新后再保存。已有历史保持完整。");
   return next;
 }
-export function getRecordForStudent(viewerOwner: string, studentCode: string, recordId: string): LearningRecord {
+export function getScopedRecordForStudent(viewerOwner:string,studentCode:string,recordId:string) {
   if (!validStudentCode(studentCode)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。");
-  const owner = resolveOwner(viewerOwner,studentCode);
-  const found = readOwned(owner,recordId);
-  if (!found || found.record.studentCode !== studentCode) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
-  return { ...found.record, learnerId: learnerIdFor(owner,studentCode) };
+  const owner=resolveOwner(viewerOwner,studentCode);
+  const found=readOwned(owner,recordId);
+  if(!found || found.record.studentCode!==studentCode) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
+  return {owner,record:{...found.record,learnerId:learnerIdFor(owner,studentCode)},revision:found.revision};
+}
+export function getRecordForStudent(viewerOwner:string,studentCode:string,recordId:string):LearningRecord {
+  return getScopedRecordForStudent(viewerOwner,studentCode,recordId).record;
 }
 export function listAccessibleRecords(viewerOwner: string): {records:LearningRecord[];truncated:boolean} {
   const rows = db.prepare(`SELECT lr.* FROM learning_records lr
