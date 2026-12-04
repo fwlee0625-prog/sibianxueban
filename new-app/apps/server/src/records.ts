@@ -68,12 +68,17 @@ export function getScopedRecordForStudent(viewerOwner:string,studentCode:string,
 export function getRecordForStudent(viewerOwner:string,studentCode:string,recordId:string):LearningRecord {
   return getScopedRecordForStudent(viewerOwner,studentCode,recordId).record;
 }
-export function listAccessibleRecords(viewerOwner: string): {records:LearningRecord[];truncated:boolean} {
+export function listAccessibleRecords(viewerOwner: string,studentCode?:string): {records:LearningRecord[];truncated:boolean} {
+  const codeFilter=studentCode?"AND lr.student_code=?":"";
+  const params: string[]=[viewerOwner,viewerOwner];
+  if(studentCode) params.push(studentCode);
   const rows = db.prepare(`SELECT lr.* FROM learning_records lr
-    WHERE lr.owner_id=? OR EXISTS (
+    WHERE ((lr.owner_id=? AND NOT EXISTS (
+      SELECT 1 FROM learner_bindings b WHERE b.viewer_owner=? AND b.student_code=lr.student_code
+    )) OR EXISTS (
       SELECT 1 FROM learner_bindings b
       WHERE b.viewer_owner=? AND b.source_owner=lr.owner_id AND b.student_code=lr.student_code
-    ) ORDER BY lr.updated_at DESC LIMIT 5001`).all(viewerOwner,viewerOwner) as Row[];
+    )) ${codeFilter} ORDER BY lr.updated_at DESC LIMIT 5001`).all(viewerOwner,viewerOwner,viewerOwner,...(studentCode?[studentCode]:[])) as Row[];
   const records = rows.slice(0,5000).map((row) => ({
     ...parseRow(row), learnerId: learnerIdFor(row.owner_id,row.student_code),
   }));
