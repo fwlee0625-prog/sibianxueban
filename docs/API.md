@@ -21,7 +21,7 @@
 - POST /records/:recordId/reopen：学生主动重新修改，保留已提交版本。
 - POST /student/recovery/redeem：兑换一次性恢复码并绑定原学习者。
 - POST /student/import：导入 JSON 任务副本；限制 8MB、最多500条，清空初答、事件、版本和前课快照。
-- GET /student/export?studentCode=：导出当前学习者 JSON 数据。
+- GET /student/export?studentCode=：导出当前学习者完整 JSON；`format=csv` 导出含初答、任务单、对话、版本、事件、上下文及元数据的 CSV。
 
 ## 教师
 - POST /teacher/auth/login：教师账号密码登录，登录尝试限流。
