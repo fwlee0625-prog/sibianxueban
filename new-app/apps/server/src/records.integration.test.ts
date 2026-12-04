@@ -17,6 +17,7 @@ process.env.SESSION_SECRET="sibian-test-session-secret-at-least-32-characters";
 const records=await import("./records.js");
 const teacherRecords=await import("./services/teacher-record-service.js");
 const recoveryService=await import("./services/learner-recovery-service.js");
+const taskImportService=await import("./services/task-import-service.js");
 const database=testDbState.db as {exec:(sql:string)=>void};
 
 beforeEach(()=>{
@@ -94,6 +95,30 @@ describe("learning record service integration",()=>{
     expect(page.total).toBe(1);
     expect(page.records[0]).toMatchObject({id:record.id,studentCode,messageCount:0,revisionCount:1,eventCount:1});
     expect(page.records[0]?.initialAttempt?.text).toBe("我想了解如何核查网络信息");
+  });
+
+
+  it("imports task copies without carrying over proof or process state and skips exact duplicates",()=>{
+    const owner="visitor:import-test",studentCode="S2026_07";
+    const source={
+      id:'source-"%_identity',lessonId:1,
+      fields:{initial:"先明确检索目标",revised:"围绕校园科普主题检索",reason:"主题更明确",reflection:"比较来源可靠性"},
+      initialAttempt:{text:"旧设备上的初答"},
+      messages:[{id:"old-ai-message",role:"assistant",content:"旧设备上的提示",time:"2026-12-04T00:00:00.000Z"}],
+      events:[{id:"old-event",type:"submitted",time:"2026-12-04T00:00:00.000Z"}],
+      revisions:[{id:"old-revision",time:"2026-12-04T00:00:00.000Z"}],
+      context:[{recordId:"old-context",lessonId:1,summary:"旧前课成果"}],
+    };
+    expect(taskImportService.importTaskCopies(owner,studentCode,[source])).toEqual({imported:1,skipped:0});
+    const imported=records.listAccessibleRecords(owner,studentCode).records[0];
+    expect(imported?.status).toBe("draft");
+    expect(imported?.initialAttempt).toBeUndefined();
+    expect(imported?.messages[0]?.source).toBe("imported");
+    expect(imported?.events).toEqual([]);
+    expect(imported?.revisions).toEqual([]);
+    expect(imported?.context).toEqual([]);
+    expect(taskImportService.importTaskCopies(owner,studentCode,[source])).toEqual({imported:0,skipped:1});
+    expect(records.listAccessibleRecords(owner,studentCode).records).toHaveLength(1);
   });
 
   it("requires two genuinely different poster concepts",()=>{
