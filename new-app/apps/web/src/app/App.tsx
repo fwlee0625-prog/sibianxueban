@@ -120,11 +120,12 @@ return localStorage.getItem("sibian.studentCode")??"";
     setPageError("");
     try{
       let selectedCode=normalized;
-      let result=await fetchRecords(normalized);
-      if(result.records.length===0&&isLegacyCode&&raw!==normalized){
+      let result;
+      if(isLegacyCode&&raw!==normalized){
         const legacyResult=await fetchRecords(raw);
         if(legacyResult.records.length>0){selectedCode=raw;result=legacyResult;}
-      }
+        else result=await fetchRecords(normalized);
+      }else result=await fetchRecords(normalized);
       if(!isNewCode&&result.records.length===0){
         setPageError("未找到该旧版编号对应的学习数据。新建编号请使用2–20位大写字母、数字、下划线或连字符。");return;
       }
