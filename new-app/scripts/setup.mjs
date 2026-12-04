@@ -12,8 +12,8 @@ const terminal = createInterface({ input: stdin, output: stdout });
 try {
   const username = (await terminal.question("设置教师账号 [teacher]: ")).trim() || "teacher";
   const password = await terminal.question("设置教师密码（至少10位）: ");
-  if (username.length > 100 || password.length < 10 || password.length > 200) {
-    throw new Error("教师账号长度不正确，密码必须为10–200位。");
+  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username) || password.length < 10 || password.length > 200) {
+    throw new Error("教师账号需为3–32位字母、数字、点、下划线或连字符，密码必须为10–200位。");
   }
   const salt = randomBytes(16).toString("hex");
   const hash = pbkdf2Sync(password, salt, 210_000, 32, "sha256").toString("hex");
