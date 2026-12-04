@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, pbkdf2Sync, timingSafeEqual } from "node:crypto";
+import { createHmac, createHash, randomUUID, pbkdf2Sync, timingSafeEqual } from "node:crypto";
 import type { Request, Response, RequestHandler } from "express";
 import { env } from "./config/env.js";
 import { AppError } from "./errors.js";
@@ -13,7 +13,7 @@ const safeEqual = (left: string, right: string) => {
 function cookieValue(req: Request, name: string): string {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) { try { return decodeURIComponent(rest.join("=")); } catch { return ""; } }
   }
   return "";
 }
@@ -76,5 +76,5 @@ export const originGuard: RequestHandler = (req, _res, next) => {
   next();
 };
 export function learnerIdFor(sourceOwner: string, studentCode: string): string {
-  return createHmac("sha256", env.SESSION_SECRET).update(`learner:${sourceOwner}:${studentCode}`).digest("hex").slice(0, 24);
+  return createHash("sha256").update(`learner:${sourceOwner}:${studentCode}`).digest("hex").slice(0, 24);
 }
