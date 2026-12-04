@@ -4,7 +4,8 @@ import { db } from "../database/client.js";
 import { loginTeacher, logoutTeacher, requireTeacher } from "../auth.js";
 import { AppError } from "../errors.js";
 import { lessonRules, validLessonId } from "../lesson-rules.js";
-import { createRecoveryCode, getTeacherRecord, listTeacherRecordSummaries, listTeacherRecords } from "../records.js";
+import { createRecoveryCode } from "../records.js";
+import { getTeacherRecord, listTeacherRecordSummaries, listTeacherRecords } from "../services/teacher-record-service.js";
 import { bodyOf, csvCell, recordIdOf, studentCodeOf, wrap } from "./shared.js";
 
 function checkTeacherLoginRate(req:Request) {
