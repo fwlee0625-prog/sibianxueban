@@ -24,7 +24,7 @@ const recordIdOf=(req:Request):string=>{
   return value;
 };
 const studentCodeOf=(value:unknown):string=>{
-  if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。");
+  if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确，请使用2–20位大写字母、数字、下划线或连字符。");
   return value;
 };
 const csvCell=(value:unknown)=>`"${String(value??"").replace(/"/g,'""')}"`;
