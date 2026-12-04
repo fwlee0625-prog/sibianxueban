@@ -70,8 +70,6 @@ export function getRecordForStudent(viewerOwner:string,studentCode:string,record
 }
 export function listAccessibleRecords(viewerOwner: string,studentCode?:string): {records:LearningRecord[];truncated:boolean} {
   const codeFilter=studentCode?"AND lr.student_code=?":"";
-  const params: string[]=[viewerOwner,viewerOwner];
-  if(studentCode) params.push(studentCode);
   const rows = db.prepare(`SELECT lr.* FROM learning_records lr
     WHERE ((lr.owner_id=? AND NOT EXISTS (
       SELECT 1 FROM learner_bindings b WHERE b.viewer_owner=? AND b.student_code=lr.student_code
