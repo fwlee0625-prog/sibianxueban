@@ -20,7 +20,7 @@
 
 ## CI 验证
 
-最近一次完整 CI 验证对应代码提交：`e025811c441b335b5301815cc6ae578b37c54a0e`
+最近一次完整 CI 验证对应代码提交：`cb46707fb54e130691c80834be4ad7dcc374fb7e`
 
 - Node.js 22
 - TypeScript：通过
