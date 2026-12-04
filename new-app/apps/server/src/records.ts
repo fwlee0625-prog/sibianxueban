@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
 import { learnerIdFor } from "./auth.js";
@@ -25,7 +25,6 @@ type Row = { owner_id:string; id:string; student_code:string; lesson_id:number; 
 
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
-const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const recordLimit = 25;
@@ -38,7 +37,7 @@ function parseRow(row: Row): LearningRecord {
   }
   return value;
 }
-function resolveOwner(viewerOwner: string, studentCode: string): string {
+export function resolveOwner(viewerOwner: string, studentCode: string): string {
   const row = db.prepare("SELECT source_owner FROM learner_bindings WHERE viewer_owner=? AND student_code=?").get(viewerOwner, studentCode) as {source_owner:string} | undefined;
   return row?.source_owner ?? viewerOwner;
 }
@@ -108,7 +107,7 @@ function getWritable(viewerOwner:string, recordId:string, studentCode:string) {
   if(found.record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
   return {owner,...found};
 }
-function normalizeFields(lessonId:LessonId, fields:unknown, previous:Record<string,string>) {
+export function normalizeFields(lessonId:LessonId, fields:unknown, previous:Record<string,string>) {
   if(!fields || typeof fields!=="object" || Array.isArray(fields)) throw new AppError(400,"INVALID_FIELDS","任务单内容格式不正确。");
   const input=fields as Record<string,unknown>;
   const allowed=new Set(lessonRules.find(x=>x.id===lessonId)!.fields.map(x=>x.key));
@@ -219,69 +218,3 @@ export type TeacherRecordSummary={
   updatedAt:string;learnerId:string;initialAttempt?:LearningRecord["initialAttempt"];
   messageCount:number;revisionCount:number;eventCount:number;submittedAt?:string;
 };
-export function importTaskCopies(viewerOwner:string,studentCode:string,sourceRecords:unknown) {
-  if(!Array.isArray(sourceRecords)||sourceRecords.length>500) throw new AppError(400,"INVALID_IMPORT","一次最多导入500条任务记录。");
-  const owner=resolveOwner(viewerOwner,studentCode);
-  let imported=0,skipped=0;
-  const transaction=db.transaction(()=>{
-    for(const raw of sourceRecords) {
-      if(!raw||typeof raw!=="object"||Array.isArray(raw)) throw new AppError(400,"INVALID_IMPORT","导入文件中包含格式不正确的记录。");
-      const source=raw as Record<string,unknown>;
-      if(!validLessonId(source.lessonId)||typeof source.id!=="string"||!source.id.trim()) throw new AppError(400,"INVALID_IMPORT","导入记录缺少原始编号或有效课时。");
-      const sourceMetadata=source.metadata&&typeof source.metadata==="object"&&!Array.isArray(source.metadata)?source.metadata as Record<string,unknown>:{};
-      const sourceId=(typeof sourceMetadata.importSourceId==="string"?sourceMetadata.importSourceId:source.id).slice(0,120);
-      const duplicate=db.prepare("SELECT 1 FROM learning_records WHERE owner_id=? AND student_code=? AND json_extract(payload_json,'$.metadata.importSourceId')=? LIMIT 1").get(owner,studentCode,sourceId);
-      if(duplicate){skipped++;continue;}
-      const count=(db.prepare("SELECT COUNT(*) AS total FROM learning_records WHERE owner_id=? AND student_code=?").get(owner,studentCode) as {total:number}).total;
-      if(count>=recordLimit) throw new AppError(429,"RECORD_LIMIT","这个学习编号已达到25条记录上限，请先导出并联系教师整理。");
-      const rawFields=source.fields;
-      if(!rawFields||typeof rawFields!=="object"||Array.isArray(rawFields)) throw new AppError(400,"INVALID_IMPORT","导入任务单字段格式不正确。");
-      const fields=normalizeFields(source.lessonId,rawFields,{});
-      const rawMessages=Array.isArray(source.messages)?source.messages:[];
-      if(rawMessages.length>250) throw new AppError(400,"INVALID_IMPORT","单条记录的历史对话超过250条。");
-      const stamp=now();
-      const messages:LearningMessage[]=rawMessages.map((item)=>{
-        if(!item||typeof item!=="object"||Array.isArray(item)) throw new AppError(400,"INVALID_IMPORT","历史消息格式不正确。");
-        const message=item as Record<string,unknown>;
-        if((message.role!=="user"&&message.role!=="assistant")||typeof message.content!=="string"||message.content.length>8000) throw new AppError(400,"INVALID_IMPORT","历史消息角色或内容不正确。");
-        const time=typeof message.time==="string"&&Number.isFinite(Date.parse(message.time))?message.time:stamp;
-        return {id:id(),role:message.role,content:message.content,time,source:"imported"};
-      });
-      const record:LearningRecord={
-        id:id(),studentCode,lessonId:source.lessonId,fields,messages,level:0,status:"draft",
-        createdAt:stamp,updatedAt:stamp,version:"1.0.0",learnerId:learnerIdFor(owner,studentCode),
-        events:[],revisions:[],context:[],
-        metadata:{appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0",importSourceId:sourceId},
-      };
-      db.prepare("INSERT INTO learning_records(owner_id,id,student_code,lesson_id,status,payload_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)")
-        .run(owner,record.id,studentCode,record.lessonId,"draft",JSON.stringify(record),stamp,stamp);
-      imported++;
-    }
-  });
-  transaction();
-  return {imported,skipped};
-}
-export function createRecoveryCode(learnerId:string,studentCode:string) {
-  const rows=db.prepare("SELECT DISTINCT owner_id FROM learning_records WHERE student_code=?").all(studentCode) as Array<{owner_id:string}>;
-  const source=rows.find(row=>learnerIdFor(row.owner_id,studentCode)===learnerId);
-  if(!source) throw new AppError(404,"LEARNER_NOT_FOUND","未找到这个学习者的已保存记录，请刷新教师页面后重试。");
-  const code=randomBytes(16).toString("hex"),created=now(),expires=new Date(Date.now()+30*60_000).toISOString();
-  db.prepare("INSERT INTO recovery_codes(code_hash,source_owner,student_code,expires_at,used_by,created_at) VALUES(?,?,?,?,NULL,?)").run(digest(code),source.owner_id,studentCode,expires,created);
-  return {code,studentCode,expiresAt:expires};
-}
-export function redeemRecoveryCode(viewerOwner:string,codeValue:unknown) {
-  if(typeof codeValue!=="string") throw new AppError(400,"INVALID_RECOVERY_CODE","请输入教师提供的恢复码。");
-  const code=codeValue.replace(/[\s-]/g,"").toLowerCase();
-  if(!/^[a-f0-9]{32}$/.test(code)) throw new AppError(400,"INVALID_RECOVERY_CODE","恢复码格式不正确，请核对教师提供的完整恢复码。");
-  const codeHash=digest(code);
-  const transaction=db.transaction(()=>{
-    const row=db.prepare("SELECT * FROM recovery_codes WHERE code_hash=?").get(codeHash) as {source_owner:string;student_code:string;expires_at:string;used_by:string|null}|undefined;
-    if(!row) throw new AppError(400,"INVALID_RECOVERY_CODE","恢复码不正确，请核对后重试。");
-    if(row.used_by || row.expires_at<=now()) throw new AppError(410,"RECOVERY_CODE_EXPIRED","恢复码已过期或已使用，请教师重新生成。");
-    const update=db.prepare("UPDATE recovery_codes SET used_by=? WHERE code_hash=? AND used_by IS NULL AND expires_at>?").run(viewerOwner,codeHash,now());
-    if(update.changes!==1) throw new AppError(410,"RECOVERY_CODE_EXPIRED","恢复码已被使用，请教师重新生成。");
-    db.prepare("INSERT INTO learner_bindings(viewer_owner,student_code,source_owner,updated_at) VALUES(?,?,?,?) ON CONFLICT(viewer_owner,student_code) DO UPDATE SET source_owner=excluded.source_owner,updated_at=excluded.updated_at").run(viewerOwner,row.student_code,row.source_owner,now());
-    return {studentCode:row.student_code,learnerId:learnerIdFor(row.source_owner,row.student_code)};
-  });
-  return transaction();
-}
