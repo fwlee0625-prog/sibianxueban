@@ -4,7 +4,7 @@ import { db } from "../database/client.js";
 import { loginTeacher, logoutTeacher, requireTeacher } from "../auth.js";
 import { AppError } from "../errors.js";
 import { lessonRules, validLessonId } from "../lesson-rules.js";
-import { createRecoveryCode } from "../records.js";
+import { createRecoveryCode } from "../services/learner-recovery-service.js";
 import { getTeacherRecord, listTeacherRecordSummaries, listTeacherRecords } from "../services/teacher-record-service.js";
 import { bodyOf, csvCell, recordIdOf, studentCodeOf, wrap } from "./shared.js";
 
