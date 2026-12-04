@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { env } from "./config/env.js";
 import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
@@ -76,6 +76,10 @@ async function execute(owner:string,recordId:string,input:ChatInput):Promise<Cha
   const scoped=getScopedRecordForStudent(owner,input.studentCode,recordId);
   let record=scoped.record;
   if(record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
+  for(const context of record.context){
+    const source=getScopedRecordForStudent(owner,input.studentCode,context.recordId);
+    if(source.record.updatedAt!==context.sourceUpdatedAt) throw new AppError(409,"CONTEXT_STALE","前课成果在确认后发生了变化，请重新选择并确认前课成果。");
+  }
   if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先保存至少8个有效字的独立初答，再与学伴交流。");
   const existing=record.messages.find(message=>message.id===input.messageId);
   const replyId=`reply:${createHash("sha256").update(record.id+":"+input.messageId).digest("hex").slice(0,48)}`;
@@ -98,7 +102,7 @@ async function execute(owner:string,recordId:string,input:ChatInput):Promise<Cha
   if(!latestUser||latestUser.content!==record.messages.find(message=>message.id===input.messageId)?.content||latest.record.status!=="draft") throw new AppError(409,"RECORD_CHANGED","等待回复期间学习记录发生变化，未写入本次回复。请同步后重试。");
   const stamp=new Date().toISOString();
   const reply:LearningMessage={id:replyId,replyTo:input.messageId,role:"assistant",content:modelResult.content,time:stamp,source:"ai",level:decision.level,model:modelResult.model,appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0"};
-  const events=decision.level===latest.record.level?latest.record.events:[...latest.record.events,{id:"server:"+crypto.randomUUID(),type:input.action==="increase"?"scaffold_increase":"scaffold_fade",time:stamp,detail:decision.reason,fromLevel:latest.record.level,toLevel:decision.level,attemptCount:distinctAttempts(latest.record)}];
+  const events=decision.level===latest.record.level?latest.record.events:[...latest.record.events,{id:"server:"+randomUUID(),type:input.action==="increase"?"scaffold_increase":"scaffold_fade",time:stamp,detail:decision.reason,fromLevel:latest.record.level,toLevel:decision.level,attemptCount:distinctAttempts(latest.record)}];
   const updated={...latest.record,level:decision.level,messages:[...latest.record.messages,reply],events,metadata:{...latest.record.metadata,model:modelResult.model}};
   const saved=persistChatRecord(latest.owner,updated,latest.revision);
   return {record:saved,reply};
