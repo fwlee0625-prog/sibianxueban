@@ -45,3 +45,4 @@ export const teacherMe=()=>api<{authenticated:boolean}>("/teacher/me");
 export const fetchTeacherRecords=(params:URLSearchParams)=>api<TeacherPage>(`/teacher/records?${params.toString()}`);
 export const fetchTeacherRecord=(id:string)=>api<{record:LearningRecord}>(`/teacher/records/${encodeURIComponent(id)}`);
 export const createRecovery=(learnerId:string,studentCode:string)=>api<{code:string;studentCode:string;expiresAt:string}>("/teacher/recovery-codes",json("POST",{learnerId,studentCode}));
+export const importTaskCopies=(studentCode:string,payload:unknown)=>api<{imported:number;skipped:number}>("/student/import",json("POST",{...(payload as Record<string,unknown>),studentCode}));
