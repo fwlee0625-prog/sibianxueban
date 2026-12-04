@@ -10,7 +10,7 @@ export const lessonRules: LessonRule[] = [
   { id: 5, title: "单元综合实践", fields: [f("initial","初稿评价与修改想法"),f("revised","终稿与修改前后对照"),f("reason","修改决策与依据"),f("reflection","单元学习反思")] },
 ];
 export const validStudentCode = (value: unknown): value is string =>
-  typeof value === "string" && /^[A-Za-z0-9_\-\u4e00-\u9fff]{1,24}$/.test(value);
+  typeof value === "string" && /^[A-Z0-9_-]{2,20}$/.test(value);
 export const validLessonId = (value: unknown): value is LessonId =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
 export function meaningfulAttempt(value: unknown): value is string {
