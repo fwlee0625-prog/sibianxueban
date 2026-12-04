@@ -1,4 +1,4 @@
-import { lessonRules, type LessonId } from "./lesson-rules.js";
+import { lessonRules } from "./lesson-rules.js";
 import type { LearningRecord } from "./records.js";
 
 const levelGuidance = [
@@ -7,6 +7,13 @@ const levelGuidance = [
   "2级 关键线索：提供一两条与当前困难相关的判断标准或局部操作线索，再请学生自己应用；不写整套答案。",
   "3级 相似示例：用不同情境演示一种方法，再提出一个迁移到当前任务的问题；不得代写本题结果。",
 ];
+const lessonGuidance:Record<number,string> = {
+  1:"本课引导重点：先明确海报面向的同学和真实困惑，再把核心问题拆成至少两个可检索子问题，为每个子问题形成关键词。不要在学生尚未说清需求时直接给关键词答案。",
+  2:"本课引导重点：使用学生自己提出的标准，在同一标准下比较搜索引擎与课堂可访问的专题数据库。随后要求学生提供一条真实试搜结果，用结果支持或修正工具选择。不能编造搜索结果。",
+  3:"本课引导重点：围绕首次检索词、实际结果偏差、原因假设、一次策略调整和再次检索的对照展开。每轮只推进一个环节；不要把“结果更多”直接当作“检索更好”。",
+  4:"本课引导重点：先核查学生观点与两份可追溯材料中的具体证据，注意证据的对象、人数、时间和范围是否足以支撑结论。进入创作后，引导学生提出两种真正不同的表达构想，再自主比较选择。不能替学生写最终海报结论或整套文案。",
+  5:"本课引导重点：依据准确性、证据来源、读者理解和表达创意四方面评价初稿。引导学生选出两处优先修改内容，说明修改前后差异和证据依据，再完成学习反思。不要给作品打分或能力标签。",
+};
 const stages:Record<string,string> = {
   explore:"探究阶段：帮助学生明确需求、原因、证据或比较标准。",
   revise:"修改阶段：帮助学生完善自己的方案，并解释修改依据。",
@@ -19,6 +26,7 @@ export function buildSystemPrompt(record:LearningRecord,stage:string):string {
 
 【当前课时】第${lesson.id}课：${lesson.title}
 【本课任务单字段】${lesson.fields.map(field=>field.label).join("、")}
+【本课教学重点】${lessonGuidance[record.lessonId]}
 【学生当前阶段】${stages[stage]??stages.explore}
 【当前支持级别】${levelGuidance[record.level]}
 
