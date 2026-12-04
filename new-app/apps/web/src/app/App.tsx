@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import {
-  ApiError, confirmContext, createRecord, createRecovery, fetchRecord, fetchRecords,
+  confirmContext, createRecord, createRecovery, fetchRecord, fetchRecords,
   fetchStatus, fetchTeacherRecord, fetchTeacherRecords, importTaskCopies, LearningRecord, redeemRecovery,
   reopenRecord, saveInitialAttempt, saveRecord, sendChat, submitRecord, teacherLogin,
   teacherLogout, teacherMe, type TeacherPage,
@@ -164,6 +164,8 @@ export default function App() {
   async function finishLesson(){
     if(!activeRecord||!studentCode)return;
     try{
+      const saved=await saveRecord(activeRecord.id,studentCode,fields);
+      updateRecord(saved.record);
       const result=await submitRecord(activeRecord.id,studentCode);
       updateRecord(result.record);setPageError("任务单已提交，历史过程已保留。");
     }catch(error){setPageError(errorText(error));}
