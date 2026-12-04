@@ -133,9 +133,6 @@ return localStorage.getItem("sibian.studentCode")??"";
       if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");
     }catch(error){setPageError(errorText(error));}
   }
-    setStudentCode(normalized);setCodeInput(normalized);setPageError("");
-    try{const result=await fetchRecords(normalized);setRecords(result.records);if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");}catch(error){setPageError(errorText(error));}
-  }
   async function openLesson(lessonId:number){
     if(!studentCode){setPageError("请先设置学习编号，再开始课程。");return;}
     setPageError("");
