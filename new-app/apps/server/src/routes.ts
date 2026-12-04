@@ -1,4 +1,6 @@
 import { Router, type Request, type Response, type RequestHandler } from "express";
+import { createHash } from "node:crypto";
+import { db } from "./database/client.js";
 import { getVisitorOwner, isTeacher, loginTeacher, logoutTeacher, originGuard, requireTeacher } from "./auth.js";
 import { submitChat } from "./chat.js";
 import { AppError } from "./errors.js";
@@ -21,13 +23,26 @@ const studentCodeOf=(value:unknown):string=>{
   return value;
 };
 const csvCell=(value:unknown)=>`"${String(value??"").replace(/"/g,'""')}"`;
+function checkTeacherLoginRate(req:Request) {
+  const identity=req.socket.remoteAddress??"unknown";
+  const key="teacher-login:"+createHash("sha256").update(identity).digest("hex").slice(0,24);
+  const stamp=new Date().toISOString(),minute=stamp.slice(0,16),day=stamp.slice(0,10);
+  const counts=db.transaction(()=>{
+    const m=db.prepare(`INSERT INTO chat_usage(owner_id,window_type,window_start,count) VALUES(?,'minute',?,1)
+      ON CONFLICT(owner_id,window_type) DO UPDATE SET window_start=excluded.window_start,count=CASE WHEN chat_usage.window_start=excluded.window_start THEN chat_usage.count+1 ELSE 1 END RETURNING count`).get(key,minute) as {count:number};
+    const d=db.prepare(`INSERT INTO chat_usage(owner_id,window_type,window_start,count) VALUES(?,'day',?,1)
+      ON CONFLICT(owner_id,window_type) DO UPDATE SET window_start=excluded.window_start,count=CASE WHEN chat_usage.window_start=excluded.window_start THEN chat_usage.count+1 ELSE 1 END RETURNING count`).get(key,day) as {count:number};
+    return {minute:m.count,day:d.count};
+  })();
+  if(counts.minute>6||counts.day>60) throw new AppError(429,"LOGIN_RATE_LIMIT","登录尝试较多，请稍后再试。");
+}
 const router=Router();
 router.use((req,_res,next)=>["POST","PUT","PATCH","DELETE"].includes(req.method)?originGuard(req,_res,next):next());
 
 router.get("/status",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res);
   res.setHeader("Cache-Control","no-store");
-  res.json({data:{name:"思辨学伴",version:"2.0.0",status:"ok",aiConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:process.env.DEEPSEEK_MODEL??"deepseek-chat",teacherAuthenticated:isTeacher(req),sessionScope:owner.slice(-8)}});
+  res.json({data:{name:"思辨学伴",version:"2.0.0",status:"ok",aiConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:process.env.DEEPSEEK_MODEL??"deepseek-chat",teacherAuthenticated:isTeacher(req)}});
 }));
 
 router.get("/records",wrap(async(req,res)=>{
@@ -98,6 +113,7 @@ router.get("/student/export",wrap(async(req,res)=>{
 }));
 
 router.post("/teacher/auth/login",wrap(async(req,res)=>{
+  checkTeacherLoginRate(req);
   const body=bodyOf(req);
   loginTeacher(req,res,body.username,body.password);
   res.json({ok:true});
