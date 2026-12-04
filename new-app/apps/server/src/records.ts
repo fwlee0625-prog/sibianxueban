@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
 import { learnerIdFor } from "./auth.js";
@@ -24,7 +24,7 @@ export type LearningContext = { lessonId: LessonId; recordId: string; summary: s
 type Row = { owner_id:string; id:string; student_code:string; lesson_id:number; status:string; payload_json:string; revision:number; created_at:string; updated_at:string };
 
 const now = () => new Date().toISOString();
-const id = () => crypto.randomUUID();
+const id = () => randomUUID();
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
