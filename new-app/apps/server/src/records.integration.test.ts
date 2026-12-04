@@ -15,6 +15,7 @@ process.env.NODE_ENV="test";
 process.env.SESSION_SECRET="sibian-test-session-secret-at-least-32-characters";
 
 const records=await import("./records.js");
+const teacherRecords=await import("./services/teacher-record-service.js");
 const database=testDbState.db as {exec:(sql:string)=>void};
 
 beforeEach(()=>{
@@ -88,7 +89,7 @@ describe("learning record service integration",()=>{
     const record=records.createLearningRecord(owner,studentCode,1);
     records.saveInitialAttempt(owner,record.id,studentCode,"我想了解如何核查网络信息","answer");
     records.saveDraft(owner,record.id,studentCode,{initial:"检索需求",revised:"核查信息来源",reason:"比较来源可靠性",reflection:"记录检索依据"});
-    const page=records.listTeacherRecordSummaries({page:1,limit:20});
+    const page=teacherRecords.listTeacherRecordSummaries({page:1,limit:20});
     expect(page.total).toBe(1);
     expect(page.records[0]).toMatchObject({id:record.id,studentCode,messageCount:0,revisionCount:1,eventCount:1});
     expect(page.records[0]?.initialAttempt?.text).toBe("我想了解如何核查网络信息");
