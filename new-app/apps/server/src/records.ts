@@ -122,8 +122,9 @@ export function saveDraft(viewerOwner:string, recordId:string, studentCode:strin
   if(same(nextFields,record.fields)) return record;
   const next=clone(record);
   next.fields=nextFields;
+  const latestRevision=next.revisions[next.revisions.length-1];
   if(next.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
-  next.revisions.push({id:id(),time:now(),fields:clone(nextFields),status:"draft",reason:"edited",context:clone(next.context)});
+  if(!latestRevision || Date.now()-Date.parse(latestRevision.time)>=30_000) next.revisions.push({id:id(),time:now(),fields:clone(nextFields),status:"draft",reason:"edited",context:clone(next.context)});
   return writeRecord(owner,next,revision);
 }
 export function saveInitialAttempt(viewerOwner:string,recordId:string,studentCode:string,text:unknown,kind:unknown):LearningRecord {
