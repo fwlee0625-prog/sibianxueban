@@ -1,6 +1,6 @@
 import type { Request, Response, RequestHandler } from "express";
 import { AppError } from "../errors.js";
-import { validStudentCode } from "../lesson-rules.js";
+import { validAccessibleStudentCode } from "../lesson-rules.js";
 
 type AsyncRoute=(req:Request,res:Response)=>Promise<void>;
 export const wrap=(handler:AsyncRoute):RequestHandler=>(req,res,next)=>{void handler(req,res).catch(next);};
@@ -15,7 +15,7 @@ export const recordIdOf=(req:Request):string=>{
   return value;
 };
 export const studentCodeOf=(value:unknown):string=>{
-  if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确，请使用2–20位大写字母、数字、下划线或连字符。");
+  if(!validAccessibleStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。新编号使用2–20位大写字母、数字、下划线或连字符；旧版编号仅用于访问已有数据。");
   return value;
 };
 export const csvCell=(value:unknown)=>{
