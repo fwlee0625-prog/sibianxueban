@@ -30,7 +30,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)});
 export const fetchStatus=()=>api<{data:{aiConfigured:boolean;teacherAuthenticated:boolean;model:string}}>("/status");
-export const fetchRecords=()=>api<{records:LearningRecord[]}>("/records");
+export const fetchRecords=(studentCode?:string)=>api<{records:LearningRecord[];truncated:boolean}>(studentCode?`/records?studentCode=${encodeURIComponent(studentCode)}`:"/records");
 export const createRecord=(studentCode:string,lessonId:number)=>api<{record:LearningRecord}>("/records",json("POST",{studentCode,lessonId}));
 export const fetchRecord=(recordId:string,studentCode:string)=>api<{record:LearningRecord}>(`/records/${encodeURIComponent(recordId)}?studentCode=${encodeURIComponent(studentCode)}`);
 export const saveRecord=(recordId:string,studentCode:string,fields:Record<string,string>)=>api<{record:LearningRecord;saved:boolean}>(`/records/${encodeURIComponent(recordId)}`,json("PUT",{studentCode,fields}));
