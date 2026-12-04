@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvCell } from "./routes/shared.js";
+import { csvCell } from "./shared.js";
 
 describe("CSV cell encoding",()=>{
   it("quotes separators and escapes embedded quotes",()=>{
