@@ -75,16 +75,16 @@ async function callModel(record:LearningRecord,stage:string):Promise<{content:st
 async function execute(owner:string,recordId:string,input:ChatInput):Promise<ChatResult> {
   const scoped=getScopedRecordForStudent(owner,input.studentCode,recordId);
   let record=scoped.record;
+  const existing=record.messages.find(message=>message.id===input.messageId);
+  const replyId=`reply:${createHash("sha256").update(record.id+":"+input.messageId).digest("hex").slice(0,48)}`;
+  const priorReply=record.messages.find(message=>message.id===replyId);
+  if(priorReply) return {record,reply:priorReply};
   if(record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
   for(const context of record.context){
     const source=getScopedRecordForStudent(owner,input.studentCode,context.recordId);
     if(source.record.updatedAt!==context.sourceUpdatedAt) throw new AppError(409,"CONTEXT_STALE","前课成果在确认后发生了变化，请重新选择并确认前课成果。");
   }
   if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先保存至少8个有效字的独立初答，再与学伴交流。");
-  const existing=record.messages.find(message=>message.id===input.messageId);
-  const replyId=`reply:${createHash("sha256").update(record.id+":"+input.messageId).digest("hex").slice(0,48)}`;
-  const priorReply=record.messages.find(message=>message.id===replyId);
-  if(priorReply) return {record,reply:priorReply};
   if(existing&&(existing.role!=="user"||existing.content!==(input.action==="increase"?"我需要下一层提示。":input.action==="fade"?`我准备减少提示，自己试试：${input.reason??""}`:input.message))) {
     throw new AppError(409,"MESSAGE_CONFLICT","这条消息已按其他内容保存，请刷新记录后重新发送。");
   }
