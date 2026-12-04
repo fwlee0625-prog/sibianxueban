@@ -83,7 +83,7 @@ export function listAccessibleRecords(viewerOwner: string,studentCode?:string): 
   return {records,truncated:rows.length>5000};
 }
 export function createLearningRecord(viewerOwner:string, studentCode:string, lessonId:number): LearningRecord {
-  if (!validStudentCode(studentCode)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号请使用1–24位字母、数字、中文、下划线或连字符。");
+  if (!validStudentCode(studentCode)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号请使用2–20位大写字母、数字、下划线或连字符。");
   if (!validLessonId(lessonId)) throw new AppError(400,"INVALID_LESSON","课时编号不正确。");
   const owner = resolveOwner(viewerOwner,studentCode);
   const existing = db.prepare("SELECT * FROM learning_records WHERE owner_id=? AND student_code=? AND lesson_id=? ORDER BY updated_at DESC LIMIT 1").get(owner,studentCode,lessonId) as Row | undefined;
