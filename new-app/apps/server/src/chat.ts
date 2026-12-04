@@ -89,18 +89,20 @@ async function execute(owner:string,recordId:string,input:ChatInput):Promise<Cha
     throw new AppError(409,"MESSAGE_CONFLICT","这条消息已按其他内容保存，请刷新记录后重新发送。");
   }
   const decision=nextLevel(record,input);
+  let expectedRevision=scoped.revision;
   if(!existing) {
     const stamp=new Date().toISOString();
     const userMessage:LearningMessage={id:input.messageId,role:"user",content:input.action==="increase"?"我需要下一层提示。":input.action==="fade"?`我准备减少提示，自己试试：${input.reason??""}`:input.message,time:stamp,source:input.action==="message"||!input.action?"student":"control",level:record.level};
     const prepared={...record,messages:[...record.messages,userMessage]};
     record=persistChatRecord(scoped.owner,prepared,scoped.revision);
+    expectedRevision+=1;
   }
   if(record.messages[record.messages.length-1]?.id!==input.messageId) throw new AppError(409,"CHAT_ORDER_CONFLICT","已有另一条消息正在处理，请等待回复后再继续。");
   checkUsage(record.learnerId);
   const modelResult=await callModel(record,input.stage);
   const latest=getScopedRecordForStudent(owner,input.studentCode,recordId);
   const latestUser=latest.record.messages.find(message=>message.id===input.messageId);
-  if(!latestUser||latestUser.content!==record.messages.find(message=>message.id===input.messageId)?.content||latest.record.status!=="draft") throw new AppError(409,"RECORD_CHANGED","等待回复期间学习记录发生变化，未写入本次回复。请同步后重试。");
+  if(latest.revision!==expectedRevision||!latestUser||latestUser.content!==record.messages.find(message=>message.id===input.messageId)?.content||latest.record.status!=="draft") throw new AppError(409,"RECORD_CHANGED","等待回复期间学习记录发生变化，未写入本次回复。请同步后重试。");
   const stamp=new Date().toISOString();
   const reply:LearningMessage={id:replyId,replyTo:input.messageId,role:"assistant",content:modelResult.content,time:stamp,source:"ai",level:decision.level,model:modelResult.model,appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0"};
   const events=decision.level===latest.record.level?latest.record.events:[...latest.record.events,{id:"server:"+randomUUID(),type:input.action==="increase"?"scaffold_increase":"scaffold_fade",time:stamp,detail:decision.reason,fromLevel:latest.record.level,toLevel:decision.level,attemptCount:distinctAttempts(latest.record)}];
