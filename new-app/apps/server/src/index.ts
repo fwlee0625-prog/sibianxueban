@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { env } from "./config/env.js";
 import { migrate } from "./database/client.js";
-import routes from "./routes.js";
+import routes from "./routes/index.js";
 import { errorHandler, notFound } from "./errors.js";
 
 migrate();
