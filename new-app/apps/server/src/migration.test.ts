@@ -66,6 +66,7 @@ describe("legacy SQLite migration",()=>{
       expect(report.foreignKeyViolations).toBe(0);
       expect(existsSync(report.backupPath)).toBe(true);
       expect(existsSync(report.targetBackupPath!)).toBe(true);
+      expect(statSync(targetPath).mode&0o777).toBe(0o600);
       expect(statSync(report.backupPath).mode&0o777).toBe(0o600);
       expect(statSync(report.targetBackupPath!).mode&0o777).toBe(0o600);
       expect(createHash("sha256").update(readFileSync(report.backupPath)).digest("hex")).toBe(report.sourceHash);
