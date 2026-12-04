@@ -78,9 +78,9 @@ describe("learning record service integration",()=>{
     const current=records.createLearningRecord(owner,studentCode,2);
     const confirmed=records.confirmContext(owner,current.id,studentCode,[previous.id]);
     expect(confirmed.context).toHaveLength(1);
-    expect(confirmed.context[0].recordId).toBe(previous.id);
-    expect(confirmed.context[0].summary).toContain("围绕七年级学生");
-    expect(confirmed.context[0].sourceUpdatedAt).toBe(previous.updatedAt);
+    expect(confirmed.context[0]?.recordId).toBe(previous.id);
+    expect(confirmed.context[0]?.summary).toContain("围绕七年级学生");
+    expect(confirmed.context[0]?.sourceUpdatedAt).toBe(previous.updatedAt);
   });
 
   it("returns teacher list summaries without requiring full history in the response",()=>{
@@ -91,7 +91,7 @@ describe("learning record service integration",()=>{
     const page=records.listTeacherRecordSummaries({page:1,limit:20});
     expect(page.total).toBe(1);
     expect(page.records[0]).toMatchObject({id:record.id,studentCode,messageCount:0,revisionCount:1,eventCount:1});
-    expect(page.records[0].initialAttempt?.text).toBe("我想了解如何核查网络信息");
+    expect(page.records[0]?.initialAttempt?.text).toBe("我想了解如何核查网络信息");
   });
 
   it("requires two genuinely different poster concepts",()=>{
@@ -103,6 +103,6 @@ describe("learning record service integration",()=>{
     expectError(()=>records.submitLearningRecord(owner,record.id,studentCode),"POSTER_IDEAS_NOT_DISTINCT");
     const submitted=records.saveDraft(owner,record.id,studentCode,{ideaTwo:"用真假案例对照说明核查方法"});
     expect(records.submitLearningRecord(owner,record.id,studentCode).status).toBe("submitted");
-    expect(submitted.fields.ideaTwo).toContain("真假案例");
+    expect(submitted.fields.ideaTwo??"").toContain("真假案例");
   });
 });
