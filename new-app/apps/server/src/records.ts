@@ -222,6 +222,21 @@ export function listTeacherRecords(options:{studentCode?:string;lessonId?:number
   const rows=db.prepare(`SELECT * FROM learning_records ${where} ORDER BY updated_at DESC LIMIT ? OFFSET ?`).all(...values,options.limit,(options.page-1)*options.limit) as Row[];
   return {records:rows.map(row=>({...parseRow(row),learnerId:learnerIdFor(row.owner_id,row.student_code)})),total,page:options.page,limit:options.limit,totalPages:Math.ceil(total/options.limit)};
 }
+export type TeacherRecordSummary={
+  id:string;studentCode:string;lessonId:LessonId;status:"draft"|"submitted";level:0|1|2|3;
+  updatedAt:string;learnerId:string;initialAttempt?:LearningRecord["initialAttempt"];
+  messageCount:number;revisionCount:number;eventCount:number;submittedAt?:string;
+};
+export function listTeacherRecordSummaries(options:{studentCode?:string;lessonId?:number;status?:string;query?:string;page:number;limit:number}) {
+  const result=listTeacherRecords(options);
+  return {...result,records:result.records.map(record=>({
+    id:record.id,studentCode:record.studentCode,lessonId:record.lessonId,status:record.status,
+    level:record.level,updatedAt:record.updatedAt,learnerId:record.learnerId,
+    ...(record.initialAttempt?{initialAttempt:record.initialAttempt}:{}),
+    messageCount:record.messages.length,revisionCount:record.revisions.length,eventCount:record.events.length,
+    ...(record.submittedAt?{submittedAt:record.submittedAt}:{}),
+  }))};
+}
 export function getTeacherRecord(recordId:string) {
   const row=db.prepare("SELECT * FROM learning_records WHERE id=? ORDER BY updated_at DESC LIMIT 1").get(recordId) as Row|undefined;
   return row?{...parseRow(row),learnerId:learnerIdFor(row.owner_id,row.student_code)}:null;
