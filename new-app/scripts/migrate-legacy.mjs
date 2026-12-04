@@ -1,7 +1,7 @@
 import "dotenv/config";
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 function arg(name,fallback){
@@ -26,6 +26,26 @@ target.pragma("journal_mode=WAL");
 target.pragma("foreign_keys=ON");
 target.pragma("busy_timeout=5000");
 
+const timestamp=new Date().toISOString().replace(/[:.]/g,"-");
+const backupPath=`${sourcePath}.pre-v2-${timestamp}.bak`;
+const targetBackupPath=targetExists&&statSync(targetPath).size>0?`${targetPath}.pre-legacy-migration-${timestamp}.bak`:null;
+console.log("正在创建一致性备份…");
+await source.backup(backupPath);
+chmodSync(backupPath,0o600);
+sourceHash=createHash("sha256").update(readFileSync(backupPath)).digest("hex");
+if(targetBackupPath){
+  await target.backup(targetBackupPath);
+  chmodSync(targetBackupPath,0o600);
+}
+
+function hasTable(database,name){
+  return Boolean(database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
+}
+const existingRecords=hasTable(target,"learning_records")
+  ?(target.prepare("SELECT COUNT(*) AS total FROM learning_records").get()).total
+  :0;
+if(existingRecords>0)throw new Error(`新数据库已有${existingRecords}条记录。迁移脚本不会合并或覆盖现有数据，请先备份并使用一个空的新数据库。`);
+
 const schemaPath=new URL("../apps/server/src/database/migrations/0001_initial.sql",import.meta.url);
 target.exec(readFileSync(schemaPath,"utf8"));
 target.exec(`CREATE TABLE IF NOT EXISTS migration_quarantine (
@@ -38,23 +58,8 @@ CREATE TABLE IF NOT EXISTS legacy_migration_runs (
   imported_bindings INTEGER NOT NULL, imported_recovery_codes INTEGER NOT NULL,
   imported_chat_usage INTEGER NOT NULL, completed_at TEXT NOT NULL
 );`);
-
-const existingRecords=target.prepare("SELECT COUNT(*) AS total FROM learning_records").get().total;
-if(existingRecords>0)throw new Error(`新数据库已有${existingRecords}条记录。迁移脚本不会合并或覆盖现有数据，请先备份并使用一个空的新数据库。`);
-
-const timestamp=new Date().toISOString().replace(/[:.]/g,"-");
-const backupPath=`${sourcePath}.pre-v2-${timestamp}.bak`;
-const targetBackupPath=targetExists&&statSync(targetPath).size>0?`${targetPath}.pre-legacy-migration-${timestamp}.bak`:null;
-console.log("正在创建一致性备份…");
-await source.backup(backupPath);
-sourceHash=createHash("sha256").update(readFileSync(backupPath)).digest("hex");
 const previousRun=target.prepare("SELECT source_hash FROM legacy_migration_runs WHERE source_hash=?").get(sourceHash);
-if(previousRun)throw new Error("这个旧数据库已经迁移过，检测到相同一致性备份指纹；为避免重复导入，本次停止。");
-if(targetBackupPath)await target.backup(targetBackupPath);
-
-function hasTable(database,name){
-  return Boolean(database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
-}
+if(previousRun)throw new Error("这个旧数据库已经迁移过，检测到相同一致性备份指纹；为避免重复导入，本次停止。")
 function sha256(text){
   return createHash("sha256").update(text).digest("hex").slice(0,24);
 }
@@ -124,6 +129,7 @@ const report={
 };
 const reportPath=`${targetPath}.migration-report.json`;
 writeFileSync(reportPath,JSON.stringify(report,null,2),{mode:0o600});
+chmodSync(reportPath,0o600);
 source.close();target.close();
 console.log(JSON.stringify(report,null,2));
 if(report.integrity!=="ok"||report.foreignKeyViolations>0)process.exitCode=1;
