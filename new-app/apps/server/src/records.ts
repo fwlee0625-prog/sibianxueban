@@ -1,3 +1,5 @@
+import type { LessonId } from "./lesson-rules.js";
+
 export type MessageRole = "user" | "assistant";
 export type MessageSource = "student" | "control" | "ai" | "starter" | "imported";
 export type LearningMessage = {
