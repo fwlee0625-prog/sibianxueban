@@ -9,7 +9,7 @@
   --card-foreground: 222 47% 11%;
   --primary: 222 34% 29%;
   --primary-foreground: 210 40% 98%;
-  --muted: 210 40% 96%;
+  --muted: 210 40% 96%;\n  --secondary: 210 40% 96%;\n  --secondary-foreground: 222 47% 11%;\n  --accent: 210 40% 96%;\n  --accent-foreground: 222 47% 11%;\n  --destructive: 0 72% 51%;\n  --destructive-foreground: 210 40% 98%;
   --muted-foreground: 215 16% 47%;
   --border: 214 32% 91%;
   --input: 214 32% 91%;
