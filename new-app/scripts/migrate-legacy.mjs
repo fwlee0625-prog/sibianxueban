@@ -1,8 +1,12 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const workspaceRoot=fileURLToPath(new URL("../",import.meta.url));
+dotenv.config({path:resolve(workspaceRoot,".env")});
 
 function arg(name,fallback){
   const direct=process.argv.find(value=>value.startsWith(`--${name}=`));
@@ -10,8 +14,8 @@ function arg(name,fallback){
   const index=process.argv.indexOf(`--${name}`);
   return index>=0?process.argv[index+1]??fallback:fallback;
 }
-const sourcePath=resolve(process.cwd(),arg("source","../data/sibian.sqlite"));
-const targetPath=resolve(process.cwd(),arg("target",process.env.DATABASE_PATH??"./data/sibianxueban.sqlite"));
+const sourcePath=resolve(process.cwd(),arg("source",resolve(workspaceRoot,"../data/sibian.sqlite")));
+const targetPath=resolve(workspaceRoot,arg("target",process.env.DATABASE_PATH??"./data/sibianxueban.sqlite"));
 if(sourcePath===targetPath)throw new Error("旧库与新库路径不能相同。");
 if(!existsSync(sourcePath))throw new Error(`找不到旧数据库：${sourcePath}。可通过 --source 指定旧库路径。`);
 
