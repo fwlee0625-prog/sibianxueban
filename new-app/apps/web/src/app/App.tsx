@@ -20,7 +20,7 @@ const newId = () => globalThis.crypto.randomUUID();
 export default function App() {
   const [view,setView]=useState<View>("home");
   const [aiConfigured,setAiConfigured]=useState(false);
-return localStorage.getItem("sibian.studentCode")??"";
+  const [studentCode,setStudentCode]=useState(()=>{try{return localStorage.getItem("sibian.studentCode")??"";}catch{return "";}});
   const [codeInput,setCodeInput]=useState(studentCode);
   const [recoveryInput,setRecoveryInput]=useState("");
   const [records,setRecords]=useState<LearningRecord[]>([]);
