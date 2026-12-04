@@ -17,7 +17,7 @@ export type LearningRecord = {
   initialAttempt?: { text: string; kind: "answer" | "difficulty"; time: string; provenance: "before_ai" | "legacy" };
   events: Array<{id:string;type:string;time:string;detail?:string;fromLevel?:number;toLevel?:number;attemptCount?:number}>;
   revisions: Array<{id:string;time:string;fields:Record<string,string>;status:"draft"|"submitted";reason:string;context: LearningContext[]}>;
-  context: LearningContext[]; metadata: {appVersion:string;promptVersion:string;policyVersion:string;model?:string};
+  context: LearningContext[]; metadata: {appVersion:string;promptVersion:string;policyVersion:string;model?:string;importSourceId?:string};
   submittedAt?: string;
 };
 export type LearningContext = { lessonId: LessonId; recordId: string; summary: string; confirmedAt: string; sourceUpdatedAt: string };
@@ -224,6 +224,45 @@ export function listTeacherRecords(options:{studentCode?:string;lessonId?:number
 export function getTeacherRecord(recordId:string) {
   const row=db.prepare("SELECT * FROM learning_records WHERE id=? ORDER BY updated_at DESC LIMIT 1").get(recordId) as Row|undefined;
   return row?{...parseRow(row),learnerId:learnerIdFor(row.owner_id,row.student_code)}:null;
+}
+export function importTaskCopies(viewerOwner:string,studentCode:string,sourceRecords:unknown) {
+  if(!Array.isArray(sourceRecords)||sourceRecords.length>500) throw new AppError(400,"INVALID_IMPORT","一次最多导入500条任务记录。");
+  const owner=resolveOwner(viewerOwner,studentCode);
+  let imported=0,skipped=0;
+  const transaction=db.transaction(()=>{
+    for(const raw of sourceRecords) {
+      if(!raw||typeof raw!=="object"||Array.isArray(raw)) throw new AppError(400,"INVALID_IMPORT","导入文件中包含格式不正确的记录。");
+      const source=raw as Record<string,unknown>;
+      if(!validLessonId(source.lessonId)||typeof source.id!=="string"||!source.id.trim()) throw new AppError(400,"INVALID_IMPORT","导入记录缺少原始编号或有效课时。");
+      const sourceId=source.id.slice(0,120);
+      const duplicate=db.prepare("SELECT 1 FROM learning_records WHERE owner_id=? AND student_code=? AND payload_json LIKE ? LIMIT 1").get(owner,studentCode,`%"importSourceId":"${sourceId.replace(/[%_]/g,"")} "%`);
+      if(duplicate){skipped++;continue;}
+      const rawFields=source.fields;
+      if(!rawFields||typeof rawFields!=="object"||Array.isArray(rawFields)) throw new AppError(400,"INVALID_IMPORT","导入任务单字段格式不正确。");
+      const fields=normalizeFields(source.lessonId,rawFields,{});
+      const rawMessages=Array.isArray(source.messages)?source.messages:[];
+      if(rawMessages.length>250) throw new AppError(400,"INVALID_IMPORT","单条记录的历史对话超过250条。");
+      const stamp=now();
+      const messages:LearningMessage[]=rawMessages.map((item)=>{
+        if(!item||typeof item!=="object"||Array.isArray(item)) throw new AppError(400,"INVALID_IMPORT","历史消息格式不正确。");
+        const message=item as Record<string,unknown>;
+        if((message.role!=="user"&&message.role!=="assistant")||typeof message.content!=="string"||message.content.length>8000) throw new AppError(400,"INVALID_IMPORT","历史消息角色或内容不正确。");
+        const time=typeof message.time==="string"&&Number.isFinite(Date.parse(message.time))?message.time:stamp;
+        return {id:id(),role:message.role,content:message.content,time,source:"imported"};
+      });
+      const record:LearningRecord={
+        id:id(),studentCode,lessonId:source.lessonId,fields,messages,level:0,status:"draft",
+        createdAt:stamp,updatedAt:stamp,version:"1.0.0",learnerId:learnerIdFor(owner,studentCode),
+        events:[],revisions:[],context:[],
+        metadata:{appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0",importSourceId:sourceId},
+      };
+      db.prepare("INSERT INTO learning_records(owner_id,id,student_code,lesson_id,status,payload_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)")
+        .run(owner,record.id,studentCode,record.lessonId,"draft",JSON.stringify(record),stamp,stamp);
+      imported++;
+    }
+  });
+  transaction();
+  return {imported,skipped};
 }
 export function createRecoveryCode(learnerId:string,studentCode:string) {
   const rows=db.prepare("SELECT DISTINCT owner_id FROM learning_records WHERE student_code=?").all(studentCode) as Array<{owner_id:string}>;
