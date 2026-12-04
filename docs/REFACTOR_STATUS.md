@@ -7,7 +7,7 @@
 - 新版工程独立放在 `new-app/`，旧版完整保留在 `legacy/`。
 - 学生端和教师端 React 页面拆分为 feature 组件，`App.tsx` 负责状态和流程组合。
 - Express 路由拆分为 student、teacher、shared 和统一入口。
-- 教师列表、摘要、详情 SQL 拆入 Repository，并通过 Service 暴露。
+- 学习记录与教师记录的读取、创建、乐观锁更新、分页和摘要 SQL 拆入 Repository，并通过 Service 暴露。
 - 任务副本导入、学习者恢复码拆为独立 Service。
 - DeepSeek HTTP 请求拆入 Integration，聊天编排留在 chat service。
 - 教师列表摘要使用 SQLite JSON1 直接读取必要字段，避免加载完整对话和版本内容。
@@ -31,7 +31,7 @@
 
 ## 仍需完成
 
-1. 将 `records.ts` 中学生学习记录的 SQL 和业务规则继续拆为 Repository 与 Service。目前教师查询、恢复码、任务导入和 DeepSeek 已拆分，学生核心记录模块仍较集中。
+1. 继续审视学习记录 Service 与 Repository 的边界，避免把新的业务逻辑重新堆回 `records.ts` 门面。
 2. 增加真实 HTTP 层测试，覆盖 Cookie、Origin、学生/教师权限、分页筛选、CSV/JSON 响应和错误状态码。
 3. 建立前后端共享 API contracts / request schemas，减少重复类型和手工校验。
 4. 本机执行完整启动与浏览器验收：新学生首次使用、五课流程、AI 多轮、打断/失败重试、教师只读查看、版本对比、恢复码、导入导出。
