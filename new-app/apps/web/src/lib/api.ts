@@ -14,7 +14,8 @@ export type LearningRecord = {
   revisions:Array<{id:string;time:string;fields:Record<string,string>;status:"draft"|"submitted";reason:string;context?:LearningContext[]}>;
   context:LearningContext[];metadata:{appVersion:string;promptVersion:string;policyVersion:string;model?:string};submittedAt?:string;
 };
-export type TeacherPage={records:LearningRecord[];total:number;page:number;limit:number;totalPages:number};
+export type TeacherRecordSummary={id:string;studentCode:string;lessonId:number;status:"draft"|"submitted";level:number;updatedAt:string;learnerId:string;initialAttempt?:LearningRecord["initialAttempt"];messageCount:number;revisionCount:number;eventCount:number;submittedAt?:string};
+export type TeacherPage={records:TeacherRecordSummary[];total:number;page:number;limit:number;totalPages:number};
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init, credentials: "include", cache: init.method ? init.cache : "no-store",
