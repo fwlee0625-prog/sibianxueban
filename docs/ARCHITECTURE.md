@@ -14,8 +14,8 @@ Browser
              ▼
 Node.js + Express + TypeScript
   ├─ routes（student / teacher / shared）
-  ├─ services（teacher-record-service）
-  ├─ repositories（teacher-record-repository）
+  ├─ services（learning / teacher / import / recovery）
+  ├─ repositories（learning / teacher record）
   ├─ domain（records / lesson-rules / prompt）
   ├─ integrations（DeepSeek client）
   ├─ auth / errors
@@ -87,9 +87,11 @@ new-app/
 - `routes/shared.ts` 统一请求体、记录编号、学习编号和 CSV 编码。
 
 ### Services / Repositories
+- `services/learning-record-service.ts` 负责任务单保存、初答、前课成果快照、提交和重新修改等领域用例。
 - `services/teacher-record-service.ts` 暴露教师记录查询用例。\n- `services/task-import-service.ts` 负责校验并创建 JSON 任务副本。\n- `services/learner-recovery-service.ts` 负责恢复码签发、哈希校验、一次性消费和设备绑定。
+- `repositories/learning-record-repository.ts` 负责学习记录读取、创建、乐观锁更新和学习者访问范围 SQL。
 - `repositories/teacher-record-repository.ts` 负责教师记录分页、摘要、详情 SQL 查询。
-- 学生学习记录的创建、保存、初答、前课衔接、提交、恢复及任务副本导入，目前仍集中在 `records.ts`。后续应拆成 learning / recovery / import 服务及对应 Repository，避免继续扩大该模块。
+- `records.ts` 现在只保留领域类型和兼容导出，作为内部模块的门面。恢复码与任务副本导入分别位于独立 Service。
 
 ### Domain / Integrations
 - `lesson-rules.ts` 是五课字段、编号和初答有效性规则。
@@ -130,8 +132,7 @@ new-app/
 
 ## 8. 下一步架构工作
 
-1. 把 `records.ts` 拆分为学习记录、恢复码、导入导出服务。
-2. 把学生记录 SQL 全部迁入 Repository，Service 不直接访问数据库。
-3. 为关键 HTTP 路由补充权限、Origin、错误响应和导出集成测试。
-4. 增加 API schema / shared contracts，减少前后端重复类型定义。
-5. 补充本机启动、LAN 访问、备份恢复和真实旧库迁移验收。
+1. 为关键 HTTP 路由补充权限、Origin、错误响应和导出集成测试。
+2. 增加 API schema / shared contracts，减少前后端重复类型定义。
+3. 继续检查 Service / Repository 边界，确保 Service 不直接访问数据库。
+4. 补充本机启动、LAN 访问、备份恢复和真实旧库迁移验收。
