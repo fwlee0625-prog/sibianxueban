@@ -67,7 +67,7 @@ export default function App() {
   const revisionA=useMemo(()=>teacherRecord?.revisions.find(revision=>revision.id===compareRevisionA),[teacherRecord,compareRevisionA]);
   const revisionB=useMemo(()=>teacherRecord?.revisions.find(revision=>revision.id===compareRevisionB),[teacherRecord,compareRevisionB]);
   const changedRevisionFields=useMemo(()=>Array.from(new Set([...Object.keys(revisionA?.fields??{}),...Object.keys(revisionB?.fields??{})])).filter(key=>(revisionA?.fields[key]??"")!==(revisionB?.fields[key]??"")),[revisionA,revisionB]);
-  const teacherExportQuery=useMemo(()=>{const params=new URLSearchParams({format:"json"});if(teacherQuery.trim())params.set("q",teacherQuery.trim());if(teacherLesson!=="all")params.set("lessonId",teacherLesson);if(teacherStatus!=="all")params.set("status",teacherStatus);return params.toString();},[teacherQuery,teacherLesson,teacherStatus]);
+  const teacherExportQuery=useMemo(()=>{const params=new URLSearchParams();if(teacherQuery.trim())params.set("q",teacherQuery.trim());if(teacherLesson!=="all")params.set("lessonId",teacherLesson);if(teacherStatus!=="all")params.set("status",teacherStatus);return params.toString();},[teacherQuery,teacherLesson,teacherStatus]);
 
   useEffect(()=>{
     let alive=true;
