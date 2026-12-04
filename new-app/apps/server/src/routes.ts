@@ -133,7 +133,8 @@ router.get("/teacher/records/:recordId/export",requireTeacher,wrap(async(req,res
   res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),record});
 }));
 router.get("/teacher/export",requireTeacher,wrap(async(req,res)=>{
-  const records=listTeacherRecords({page:1,limit:100,studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId:req.query.lessonId?Number(req.query.lessonId):undefined,status:typeof req.query.status==="string"?req.query.status:undefined,query:typeof req.query.q==="string"?req.query.q:undefined});
+  const records=listTeacherRecords({page:1,limit:5000,studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId:req.query.lessonId?Number(req.query.lessonId):undefined,status:typeof req.query.status==="string"?req.query.status:undefined,query:typeof req.query.q==="string"?req.query.q:undefined});
+  if(records.total>5000) throw new AppError(413,"EXPORT_FILTER_REQUIRED","筛选结果超过5000条，请缩小筛选范围后导出。");
   const format=req.query.format==="csv"?"csv":"json";
   if(format==="csv"){
     const rows=[["学习编号","课时","课程","状态","提示等级","初答","更新时间"],...records.records.map(record=>[record.studentCode,record.lessonId,record.lessonId,record.status,record.level,record.initialAttempt?.text??"",record.updatedAt])];
