@@ -30,7 +30,7 @@ function setSignedCookie(res: Response, req: Request, kind: "visitor" | "teacher
   const expires = String(Math.floor(Date.now() / 1000) + ttl);
   const payload = `${kind}.${id}.${expires}`;
   res.cookie(kind === "visitor" ? VISITOR_COOKIE : TEACHER_COOKIE, `${payload}.${signature(payload)}`, {
-    httpOnly: true, sameSite: "lax", secure: req.secure, path: "/", maxAge: ttl * 1000,
+    httpOnly: true, sameSite: "lax", secure: req.secure || env.NODE_ENV === "production", path: "/", maxAge: ttl * 1000,
   });
 }
 export function getVisitorOwner(req: Request, res: Response): string {
@@ -61,7 +61,7 @@ export function loginTeacher(req: Request, res: Response, username: unknown, pas
   setSignedCookie(res, req, "teacher", randomUUID(), 60 * 60 * 8);
 }
 export function logoutTeacher(res: Response) {
-  res.clearCookie(TEACHER_COOKIE, { httpOnly: true, sameSite: "lax", path: "/" });
+  res.clearCookie(TEACHER_COOKIE, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", path: "/" });
 }
 export const originGuard: RequestHandler = (req, _res, next) => {
   const origin = req.get("origin");
