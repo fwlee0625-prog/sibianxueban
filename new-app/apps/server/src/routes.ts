@@ -18,7 +18,12 @@ const bodyOf=(req:Request):Record<string,unknown>=>{
   if(!isObject(req.body)) throw new AppError(400,"INVALID_BODY","请求内容格式不正确。");
   return req.body;
 };
-const recordIdOf=(req:Request):string=>{\n  const value=recordIdOf(req);\n  if(typeof value!=="string"||!value) throw new AppError(400,"INVALID_RECORD_ID","学习记录编号不正确。");\n  return value;\n};\nconst studentCodeOf=(value:unknown):string=>{
+const recordIdOf=(req:Request):string=>{
+  const value=req.params.recordId;
+  if(typeof value!=="string"||!value) throw new AppError(400,"INVALID_RECORD_ID","学习记录编号不正确。");
+  return value;
+};
+const studentCodeOf=(value:unknown):string=>{
   if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。");
   return value;
 };
