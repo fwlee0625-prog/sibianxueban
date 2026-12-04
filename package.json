@@ -1,0 +1,20 @@
+{
+  "name": "sibian-study-companion",
+  "version": "1.2.2",
+  "private": true,
+  "description": "思辨学伴，七年级信息科技学习应用",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "sql.js": "^1.17.0"
+  },
+  "scripts": {
+    "dev": "node scripts/build-frontend.mjs && node app/setup-server.mjs --lan",
+    "configure": "node app/setup-server.mjs --configure",
+    "stop": "node app/setup-server.mjs --stop",
+    "check:guidance": "node app/check-guidance.mjs",
+    "pretest": "node scripts/build-frontend.mjs",
+    "test": "node --test tests/frontend-task-sheet-status.mjs"
+  }
+}

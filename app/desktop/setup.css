@@ -1,0 +1,141 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f5f7f4;
+  color: #1e3732;
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  line-height: 1.6;
+}
+.wrap {
+  max-width: 680px;
+  margin: 48px auto;
+  padding: 0 24px;
+}
+.brand {
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: #52746a;
+}
+.card {
+  background: white;
+  border: 1px solid #dce6de;
+  border-radius: 24px;
+  padding: 32px;
+  box-shadow: 0 16px 48px #2443340a;
+}
+h1 {
+  font-size: 28px;
+  line-height: 1.35;
+  margin: 12px 0;
+}
+p {
+  color: #61756f;
+  margin: 10px 0 24px;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 22px 0 8px;
+}
+input[type="password"],
+input[type="text"] {
+  width: 100%;
+  border: 1px solid #c4d4cc;
+  border-radius: 10px;
+  padding: 13px;
+  font: inherit;
+}
+small {
+  display: block;
+  color: #6a7e75;
+  margin-top: 6px;
+}
+.choices {
+  display: grid;
+  gap: 12px;
+}
+.choice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 1px solid #d5e1d9;
+  border-radius: 12px;
+  padding: 14px;
+  font-weight: 400;
+  margin: 0;
+}
+.choice input {
+  margin-top: 7px;
+  accent-color: #176b53;
+}
+.choice strong {
+  display: block;
+}
+.choice span {
+  font-size: 13px;
+  color: #61756f;
+}
+button,
+.enter {
+  display: inline-block;
+  border: 0;
+  border-radius: 10px;
+  background: #176b53;
+  color: white;
+  padding: 13px 24px;
+  font: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 24px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.notice {
+  font-size: 13px;
+  color: #6a7e75;
+  margin-top: 18px;
+}
+#message {
+  white-space: pre-line;
+  margin-top: 14px;
+  font-size: 14px;
+}
+#success {
+  display: none;
+}
+#success a.link {
+  display: block;
+  color: #176b53;
+  overflow-wrap: anywhere;
+}
+.model {
+  margin-top: 18px;
+}
+details summary {
+  font-size: 13px;
+  color: #61756f;
+  cursor: pointer;
+}
+.footer {
+  text-align: center;
+  color: #82928b;
+  font-size: 12px;
+  margin: 22px;
+}
+@media (max-width: 600px) {
+  .wrap {
+    margin: 24px auto;
+    padding: 0 14px;
+  }
+  .card {
+    padding: 24px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+}

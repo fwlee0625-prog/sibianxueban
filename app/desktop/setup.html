@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>思辨学伴 · 本机设置</title>
+    <style nonce="{{NONCE}}">
+      {{STYLES}}
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="brand">思辨学伴 SIBIAN</div>
+      <div class="card">
+        <section id="form">
+          <h1>准备好，一起学会思考</h1>
+          <p>完成本机设置后即可开始。学生无需注册或登录。</p>
+          <form id="settings">
+            <label for="key">DeepSeek API 密钥</label
+            ><input
+              id="key"
+              type="password"
+              autocomplete="off"
+              placeholder="粘贴你的 API 密钥"
+            /><small id="keyHint"
+              >密钥仅保存在这台电脑的 settings
+              文件夹，不会显示给学生。留空可先体验课程与任务单。</small
+            ><label>使用方式</label>
+            <div class="choices">
+              <label class="choice"
+                ><input type="radio" name="mode" value="local" checked />
+                <div>
+                  <strong>这台电脑使用</strong
+                  ><span>适合个人体验和备课，默认仅本机可以打开。</span>
+                </div></label
+              ><label class="choice"
+                ><input type="radio" name="mode" value="lan" />
+                <div>
+                  <strong>课堂局域网使用</strong
+                  ><span
+                    >教师电脑运行软件，同一网络的学生电脑通过浏览器进入。教师电脑需保持开启。</span
+                  >
+                </div></label
+              >
+            </div>
+            <details class="model">
+              <summary>模型设置</summary>
+              <label for="model">模型名称</label
+              ><input
+                id="model"
+                type="text"
+                value="deepseek-flash"
+                autocomplete="off"
+              />
+            </details>
+            <button id="save" type="submit">保存并启动</button>
+            <div id="message" role="status"></div>
+          </form>
+          <div class="notice">
+            教师管理账号：123　密码：123456<br />课程和记录保存在本机；AI
+            对话需要联网，调用费用由 DeepSeek 账户承担。
+          </div>
+        </section>
+        <section id="success">
+          <h1>思辨学伴已准备好</h1>
+          <p>保留启动窗口，即可持续使用。</p>
+          <div id="addresses"></div>
+          <a id="enter" class="enter">进入思辨学伴</a>
+        </section>
+      </div>
+      <div class="footer">五课时学习 · 先独立思考，再与学伴交流</div>
+    </main>
+    <script nonce="{{NONCE}}">
+      {{SCRIPT}}
+    </script>
+  </body>
+</html>
