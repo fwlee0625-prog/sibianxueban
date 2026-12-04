@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { env } from "./config/env.js";
+import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
 import { meaningfulAttempt } from "./lesson-rules.js";
 import { getScopedRecordForStudent, persistChatRecord, type LearningMessage, type LearningRecord } from "./records.js";
@@ -27,25 +28,24 @@ function nextLevel(record:LearningRecord,input:ChatInput) {
   const latest=[...record.events].reverse().find(event=>event.type==="scaffold_increase");
   const baseline=latest?.attemptCount;
   const attempts=distinctAttempts(record);
-  if(typeof baseline==="number" ? attempts<=baseline : !record.messages.slice(record.messages.findLastIndex(m=>m.role==="assistant"&&m.source==="ai")+1).some(m=>m.role==="user"&&m.source==="student"&&meaningfulAttempt(m.content))) {
+  if(typeof baseline==="number" ? attempts<=baseline : !record.messages.slice((()=>{let last=-1;record.messages.forEach((message,index)=>{if(message.role==="assistant"&&message.source==="ai")last=index;});return last+1;})()).some(m=>m.role==="user"&&m.source==="student"&&meaningfulAttempt(m.content))) {
     throw new AppError(409,"SCAFFOLD_STEP_REQUIRED","请先写一次新的尝试，或具体说明按上一条提示尝试后仍卡在哪里。");
   }
   return {level:(record.level+1) as 1|2|3,reason:"学生完成新的尝试后仍请求进一步支持。"};
 }
 function checkUsage(owner:string) {
-  const minute= Math.floor(Date.now()/60_000), day=new Date().toISOString().slice(0,10);
-  const update=env; void update;
-  const key=`${owner}:${minute}`;
-  const count=usage.get(key)??0;
-  if(count>=20) throw new AppError(429,"MINUTE_LIMIT","本分钟互动次数较多，请稍等片刻再继续。");
-  usage.set(key,count+1);
-  for(const old of usage.keys()) if(!old.startsWith(`${owner}:${minute}`)) usage.delete(old);
-  const dayKey=`${owner}:day:${day}`;
-  const daily=usage.get(dayKey)??0;
-  if(daily>=300) throw new AppError(429,"DAILY_LIMIT","今日已达到300次互动上限，请明天继续。");
-  usage.set(dayKey,daily+1);
+  const stamp=new Date().toISOString();
+  const minute=stamp.slice(0,16),day=stamp.slice(0,10);
+  const result=db.transaction(()=>{
+    const minuteRow=db.prepare(`INSERT INTO chat_usage(owner_id,window_type,window_start,count) VALUES(?,'minute',?,1)
+      ON CONFLICT(owner_id,window_type) DO UPDATE SET window_start=excluded.window_start,count=CASE WHEN chat_usage.window_start=excluded.window_start THEN chat_usage.count+1 ELSE 1 END RETURNING count`).get(owner,minute) as {count:number};
+    const dayRow=db.prepare(`INSERT INTO chat_usage(owner_id,window_type,window_start,count) VALUES(?,'day',?,1)
+      ON CONFLICT(owner_id,window_type) DO UPDATE SET window_start=excluded.window_start,count=CASE WHEN chat_usage.window_start=excluded.window_start THEN chat_usage.count+1 ELSE 1 END RETURNING count`).get(owner,day) as {count:number};
+    return {minute:minuteRow.count,day:dayRow.count};
+  })();
+  if(result.minute>20) throw new AppError(429,"MINUTE_LIMIT","本分钟互动次数较多，请稍等片刻再继续。");
+  if(result.day>300) throw new AppError(429,"DAILY_LIMIT","今日已达到300次互动上限，请明天继续。");
 }
-const usage=new Map<string,number>();
 async function callModel(record:LearningRecord,stage:string):Promise<{content:string;model:string}> {
   if(!env.DEEPSEEK_API_KEY) throw new AppError(503,"API_NOT_CONFIGURED","AI 学伴尚未配置 DeepSeek API Key；课程任务单仍可继续使用。");
   const model=env.DEEPSEEK_MODEL;
