@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
@@ -108,8 +108,9 @@ describe("legacy SQLite migration",()=>{
       const check=new Database(targetPath,{readonly:true});
       expect(check.prepare("SELECT id FROM learning_records").get()).toEqual({id:"keep"});
       check.close();
-      const backups=resolve(directory);
-      expect(existsSync(backups)).toBe(true);
+      const backupFiles=readdirSync(directory).filter(file=>file.endsWith(".bak"));
+      expect(backupFiles.some(file=>file.startsWith("legacy.sqlite.pre-v2-"))).toBe(true);
+      expect(backupFiles.some(file=>file.startsWith("v2.sqlite.pre-legacy-migration-"))).toBe(true);
     }finally{
       rmSync(directory,{recursive:true,force:true});
     }
