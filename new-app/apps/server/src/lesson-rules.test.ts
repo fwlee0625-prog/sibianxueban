@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lessonRules, meaningfulAttempt, validLessonId, validStudentCode } from "./lesson-rules.js";
+import { lessonRules, meaningfulAttempt, validAccessibleStudentCode, validLegacyStudentCode, validLessonId, validStudentCode } from "./lesson-rules.js";
 
 describe("lesson domain rules",()=>{
   it("contains exactly the fixed five lessons",()=>{
@@ -14,6 +14,9 @@ describe("lesson domain rules",()=>{
     expect(validStudentCode("S2026_01")).toBe(true);
     expect(validStudentCode("")).toBe(false);
     expect(validStudentCode("lowercase")).toBe(false);
+    expect(validLegacyStudentCode("old_student")).toBe(true);
+    expect(validLegacyStudentCode("旧版编号")).toBe(true);
+    expect(validAccessibleStudentCode("old_student")).toBe(true);
     expect(validStudentCode("student code")).toBe(false);
     expect(validLessonId(5)).toBe(true);
     expect(validLessonId(6)).toBe(false);
