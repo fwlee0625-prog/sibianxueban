@@ -47,8 +47,9 @@ router.get("/status",wrap(async(req,res)=>{
 
 router.get("/records",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res);
+  const studentCode=typeof req.query.studentCode==="string"?studentCodeOf(req.query.studentCode):undefined;
   res.setHeader("Cache-Control","no-store");
-  res.json({records:listAccessibleRecords(owner).records});
+  res.json(listAccessibleRecords(owner,studentCode));
 }));
 router.post("/records",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
@@ -96,7 +97,7 @@ router.post("/records/:recordId/reopen",wrap(async(req,res)=>{
 router.post("/student/recovery/redeem",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
   const profile=redeemRecoveryCode(owner,body.code);
-  res.json({...profile,...listAccessibleRecords(owner)});
+  res.json({...profile,...listAccessibleRecords(owner,profile.studentCode)});
 }));
 router.post("/student/import",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
@@ -107,7 +108,9 @@ router.post("/student/import",wrap(async(req,res)=>{
 }));
 router.get("/student/export",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),studentCode=studentCodeOf(req.query.studentCode);
-  const records=listAccessibleRecords(owner).records.filter(record=>record.studentCode===studentCode);
+  const result=listAccessibleRecords(owner,studentCode);
+  if(result.truncated) throw new AppError(413,"EXPORT_TOO_LARGE","当前学习记录超过导出上限，请联系教师协助导出。");
+  const records=result.records;
   res.setHeader("Content-Disposition",`attachment; filename="sibian-${encodeURIComponent(studentCode)}.json"`);
   res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),records});
 }));
