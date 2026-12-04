@@ -12,7 +12,7 @@ describe("lesson domain rules",()=>{
   });
   it("validates learner identifiers and lesson ids",()=>{
     expect(validStudentCode("S2026_01")).toBe(true);
-    expect(validStudentCode("")).toBe(false);
+    expect(validStudentCode("")).toBe(false);\n    expect(validStudentCode("lowercase")).toBe(false);
     expect(validStudentCode("student code")).toBe(false);
     expect(validLessonId(5)).toBe(true);
     expect(validLessonId(6)).toBe(false);
