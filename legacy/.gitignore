@@ -1,0 +1,12 @@
+node_modules/
+settings/
+data/
+logs/
+复测结果/
+访问地址.txt
+app/public/index.html
+app/public/assets/*
+!app/public/assets/lesson-guidance-1.2.2.mjs
+runtime/
+启动.bat
+tests/
