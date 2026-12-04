@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ArrowRight, BookOpen, BrainCircuit, CheckCircle2, ChevronRight, Download, GraduationCap, LayoutDashboard, ShieldCheck, Upload, UserRound } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, Download, GraduationCap, LayoutDashboard, ShieldCheck, Upload, UserRound } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
