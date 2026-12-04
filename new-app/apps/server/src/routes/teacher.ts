@@ -68,7 +68,7 @@ router.get("/teacher/export",requireTeacher,wrap(async(req,res)=>{
   if(records.total>5000) throw new AppError(413,"EXPORT_FILTER_REQUIRED","筛选结果超过5000条，请缩小筛选范围后导出。");
   const format=req.query.format==="csv"?"csv":"json";
   if(format==="csv"){
-    const rows=[["学习编号","课时","课程","状态","提示等级","初答","更新时间"],...records.records.map(record=>[record.studentCode,record.lessonId,lessonRules.find(lesson=>lesson.id===record.lessonId)?.title??record.lessonId,record.status,record.level,record.initialAttempt?.text??"",record.updatedAt])];
+    const rows=[["学习编号","课时","课程","状态","提示等级","消息数","版本数","事件数","初答","更新时间"],...records.records.map(record=>[record.studentCode,record.lessonId,lessonRules.find(lesson=>lesson.id===record.lessonId)?.title??record.lessonId,record.status,record.level,record.messages.length,record.revisions.length,record.events.length,record.initialAttempt?.text??"",record.updatedAt])];
     res.type("text/csv; charset=utf-8").setHeader("Content-Disposition",'attachment; filename="sibian-records.csv"');
     res.send("\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"));return;
   }
