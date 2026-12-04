@@ -1,46 +1,43 @@
-# API 契约（V1）
+# API 契约（V2）
 
-统一前缀 /api；JSON；错误结构见 ARCHITECTURE.md。所有写接口校验 Content-Type、body size、Origin 和会话权限。
+统一前缀 `/api`；JSON 请求与响应；错误结构：
+
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "请求内容不正确" } }
+```
+
+所有写接口校验请求来源（Origin）；学习者 API 使用 HttpOnly 访客 Cookie 和匿名学习编号组合授权；教师 API 强制 requireTeacher。AI Key 仅由服务端读取。
 
 ## 学生
-- GET /status：服务状态、访客会话状态、AI 是否配置（不返回密钥）。
-- POST /student/session：创建/恢复访客会话。
-- GET /student/profile：当前匿名编号及绑定状态。
-- PUT /student/profile：设置/切换学习编号，服务端验证。
-- GET /student/records：当前学习者记录，支持课时过滤。
-- POST /student/records：创建学习记录。
-- GET /student/records/:recordId：获取单条记录。
-- PUT /student/records/:recordId：乐观锁更新草稿/任务单。
-- POST /student/records/:recordId/initial-attempt：确认独立初答。
-- POST /student/records/:recordId/chat：发送 AI 消息，要求 idempotency key。
-- POST /student/records/:recordId/chat/:messageId/retry：重试未完成请求。
-- POST /student/records/:recordId/scaffold/increase：申请提高提示等级。
-- POST /student/records/:recordId/scaffold/fade：申请降低提示等级。
-- PUT /student/records/:recordId/context：确认前课成果快照。
-- POST /student/records/:recordId/revisions：保存显式版本。
-- POST /student/records/:recordId/submit：服务端完整校验并提交。
-- POST /student/records/:recordId/reopen：重新修改。
-- POST /student/recovery/redeem：兑换恢复码。
-- POST /student/import：导入任务副本。
-- GET /student/export：导出当前学习者数据。
+- GET /status：建立/检查访客会话，返回 AI 是否配置及教师会话状态（不返回密钥）。
+- GET /records?studentCode=：当前访客可访问的学习记录，可按学习编号过滤；返回 truncated 标记。
+- POST /records：创建或取得指定学习编号的课时记录（studentCode、lessonId）。
+- GET /records/:recordId?studentCode=：获取当前学习者记录。
+- PUT /records/:recordId：自动保存任务单字段，乐观锁冲突返回 409。
+- POST /records/:recordId/initial-attempt：确认独立初答，首次确认后不可覆盖。
+- POST /records/:recordId/context：确认前课成果 ID，服务端校验同一学习者和较早课时，并生成内容快照。
+- POST /records/:recordId/chat：发送 AI 消息或申请升/降提示；必须带稳定 messageId、studentCode 和阶段。
+- POST /records/:recordId/submit：服务端校验初答、必填字段及第四课两种构想差异后提交。
+- POST /records/:recordId/reopen：学生主动重新修改，保留已提交版本。
+- POST /student/recovery/redeem：兑换一次性恢复码并绑定原学习者。
+- POST /student/import：导入 JSON 任务副本；限制 8MB、最多500条，清空初答、事件、版本和前课快照。
+- GET /student/export?studentCode=：导出当前学习者 JSON 数据。
 
 ## 教师
-- POST /teacher/auth/login：登录。
-- POST /teacher/auth/logout：退出。
-- GET /teacher/me：会话状态。
-- GET /teacher/records：筛选、排序、分页（cursor/limit）。
-- GET /teacher/records/:recordId：学习详情。
+- POST /teacher/auth/login：教师账号密码登录，登录尝试限流。
+- POST /teacher/auth/logout：退出教师会话。
+- GET /teacher/me：检查教师会话。
+- GET /teacher/records：服务端分页筛选（page、limit、studentCode、lessonId、status、q），只返回列表摘要。
+- GET /teacher/records/:recordId：完整学习详情（初答、任务单、消息、版本、事件、context）。
 - GET /teacher/records/:recordId/export：导出单条 JSON。
-- POST /teacher/recovery-codes：生成指定学习者恢复码。
-- GET /teacher/export：按当前筛选导出 CSV/JSON。
+- POST /teacher/recovery-codes：为指定 learnerId/studentCode 生成30分钟有效的一次性恢复码。
+- GET /teacher/export：按筛选条件导出 JSON；`format=csv` 导出 CSV；超过5000条要求缩小筛选范围。
 
-教师接口统一 requireTeacher；记录详情访问需要教师授权范围。
+## 本机配置
+教师账号与随机 SESSION_SECRET 由首次初始化脚本 `pnpm setup` 写入本机 `.env`。DeepSeek Key 由服务端环境变量 `DEEPSEEK_API_KEY` 提供。当前不提供对学生局域网开放的在线密钥管理 API。
 
-## 配置（本机管理）
-- GET /admin/setup/status：是否完成首次设置。
-- POST /admin/setup：首次配置教师凭据、AI Key 和模型。
-- PUT /admin/config/ai：更新 AI 配置（本机管理权限）。
-配置 API 仅绑定本机或由本机管理凭据保护，不对学生局域网开放。
-
-## 兼容说明
-重构内部可以调整路由，但旧版业务语义不得丢失。若最终接口与本契约有差异，更新本文档并保留兼容映射。
+## 运行地址
+- Web 开发服务器：Vite 5173，代理 `/api` 到 8787。
+- API：Express 8787。
+- 生产构建后 Express 同时托管 `apps/web/dist`。
+- `HOST=0.0.0.0` 可绑定局域网；生产环境需设置 APP_ORIGIN 和 HTTPS。
