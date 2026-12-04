@@ -15,7 +15,7 @@ const targetPath=resolve(process.cwd(),arg("target",process.env.DATABASE_PATH??"
 if(sourcePath===targetPath)throw new Error("旧库与新库路径不能相同。");
 if(!existsSync(sourcePath))throw new Error(`找不到旧数据库：${sourcePath}。可通过 --source 指定旧库路径。`);
 
-const sourceHash=createHash("sha256").update(readFileSync(sourcePath)).digest("hex");
+let sourceHash="";
 const source=new Database(sourcePath,{readonly:true,fileMustExist:true});
 const targetDirectory=dirname(targetPath);
 mkdirSync(targetDirectory,{recursive:true,mode:0o700});
@@ -39,8 +39,6 @@ CREATE TABLE IF NOT EXISTS legacy_migration_runs (
   imported_chat_usage INTEGER NOT NULL, completed_at TEXT NOT NULL
 );`);
 
-const previousRun=target.prepare("SELECT source_hash FROM legacy_migration_runs WHERE source_hash=?").get(sourceHash);
-if(previousRun)throw new Error("这个旧数据库已经迁移过，检测到相同源文件指纹；为避免重复导入，本次停止。");
 const existingRecords=target.prepare("SELECT COUNT(*) AS total FROM learning_records").get().total;
 if(existingRecords>0)throw new Error(`新数据库已有${existingRecords}条记录。迁移脚本不会合并或覆盖现有数据，请先备份并使用一个空的新数据库。`);
 
@@ -49,6 +47,9 @@ const backupPath=`${sourcePath}.pre-v2-${timestamp}.bak`;
 const targetBackupPath=targetExists&&statSync(targetPath).size>0?`${targetPath}.pre-legacy-migration-${timestamp}.bak`:null;
 console.log("正在创建一致性备份…");
 await source.backup(backupPath);
+sourceHash=createHash("sha256").update(readFileSync(backupPath)).digest("hex");
+const previousRun=target.prepare("SELECT source_hash FROM legacy_migration_runs WHERE source_hash=?").get(sourceHash);
+if(previousRun)throw new Error("这个旧数据库已经迁移过，检测到相同一致性备份指纹；为避免重复导入，本次停止。");
 if(targetBackupPath)await target.backup(targetBackupPath);
 
 function hasTable(database,name){
@@ -83,7 +84,7 @@ const run=target.transaction(()=>{
       record.createdAt=typeof record.createdAt==="string"?record.createdAt:row.updated_at;
       record.updatedAt=typeof record.updatedAt==="string"?record.updatedAt:row.updated_at;
       record.learnerId=typeof record.learnerId==="string"?record.learnerId:sha256(`learner:${row.owner_id}:${row.student_code}`);
-      record.metadata=record.metadata&&typeof record.metadata==="object"?record.metadata:{appVersion:"1.0.0",promptVersion:"legacy",policyVersion:"legacy"};
+      record.metadata=record.metadata&&typeof record.metadata==="object"&&!Array.isArray(record.metadata)?record.metadata:{appVersion:"1.0.0",promptVersion:"legacy",policyVersion:"legacy"};
       const payload=JSON.stringify(record);
       insertRecord.run(row.owner_id,row.id,row.student_code,row.lesson_id,record.status,payload,record.createdAt,record.updatedAt);
       importedRecords++;
