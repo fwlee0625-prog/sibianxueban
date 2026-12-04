@@ -132,7 +132,8 @@ router.get("/teacher/records",requireTeacher,wrap(async(req,res)=>{
   if(lessonId!==undefined&&!validLessonId(lessonId)) throw new AppError(400,"INVALID_FILTER","课时筛选不正确。");
   const status=typeof req.query.status==="string"?req.query.status:undefined;
   if(status&&status!=="all"&&status!=="draft"&&status!=="submitted") throw new AppError(400,"INVALID_FILTER","状态筛选不正确。");
-  const result=listTeacherRecordSummaries({studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined,page,limit});
+  const studentCode=typeof req.query.studentCode==="string"?studentCodeOf(req.query.studentCode):undefined;
+  const result=listTeacherRecordSummaries({studentCode,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined,page,limit});
   res.setHeader("Cache-Control","no-store");res.json(result);
 }));
 router.get("/teacher/records/:recordId",requireTeacher,wrap(async(req,res)=>{
@@ -152,7 +153,12 @@ router.get("/teacher/records/:recordId/export",requireTeacher,wrap(async(req,res
   res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),record});
 }));
 router.get("/teacher/export",requireTeacher,wrap(async(req,res)=>{
-  const records=listTeacherRecords({page:1,limit:5000,studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId:req.query.lessonId?Number(req.query.lessonId):undefined,status:typeof req.query.status==="string"?req.query.status:undefined,query:typeof req.query.q==="string"?req.query.q:undefined});
+  const lessonId=req.query.lessonId?Number(req.query.lessonId):undefined;
+  if(lessonId!==undefined&&!validLessonId(lessonId)) throw new AppError(400,"INVALID_FILTER","课时筛选不正确。");
+  const status=typeof req.query.status==="string"?req.query.status:undefined;
+  if(status&&status!=="all"&&status!=="draft"&&status!=="submitted") throw new AppError(400,"INVALID_FILTER","状态筛选不正确。");
+  const studentCode=typeof req.query.studentCode==="string"?studentCodeOf(req.query.studentCode):undefined;
+  const records=listTeacherRecords({page:1,limit:5000,studentCode,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined});
   if(records.total>5000) throw new AppError(413,"EXPORT_FILTER_REQUIRED","筛选结果超过5000条，请缩小筛选范围后导出。");
   const format=req.query.format==="csv"?"csv":"json";
   if(format==="csv"){
