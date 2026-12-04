@@ -1,25 +1,350 @@
-import { BookOpen, BrainCircuit, ChevronRight, GraduationCap, LayoutDashboard, MessageCircle, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft, ArrowRight, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronRight,
+  CircleHelp, Clock3, Download, FileClock, GraduationCap, LayoutDashboard, Loader2,
+  LogOut, MessageCircle, PanelRight, RefreshCw, Send, ShieldCheck, Sparkles, UserRound,
+} from "lucide-react";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
+import {
+  ApiError, confirmContext, createRecord, createRecovery, fetchRecord, fetchRecords,
+  fetchStatus, fetchTeacherRecord, fetchTeacherRecords, LearningRecord, redeemRecovery,
+  reopenRecord, saveInitialAttempt, saveRecord, sendChat, submitRecord, teacherLogin,
+  teacherLogout, teacherMe, type TeacherPage,
+} from "../lib/api";
+import { lessons } from "../lib/lessons";
 
-const lessons = [
-  ["信息检索的模型", "明确需求 · 把大问题拆解成可检索的小问题", "信息需求分析卡", "问题解决"],
-  ["搜索引擎与在线数据库", "选择工具 · 让信息需求决定工具选择", "检索工具选择表", "决策"],
-  ["信息检索的方法", "优化检索 · 用证据验证检索策略", "检索策略优化记录", "问题解决 · 决策"],
-  ["利用检索素材制作海报", "判断与创作 · 让可靠资料变成清楚表达", "资料评价表与海报初稿", "批判性思维 · 创造性思维"],
-  ["单元综合实践", "评价与改进 · 完成海报终稿与学习反思", "海报终稿与修改反思", "综合应用"],
-];
+type View = "home" | "lesson" | "teacher";
+type SaveState = "idle" | "saving" | "saved" | "error";
+const stageNames = { explore:"探究", revise:"修改", reflect:"反思" } as const;
+const errorText = (error:unknown) => error instanceof Error ? error.message : "操作失败，请稍后重试。";
+const newId = () => globalThis.crypto.randomUUID();
 
 export default function App() {
-  return <div className="min-h-screen">
-    <header className="border-b bg-white/85 backdrop-blur"><div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-      <div className="flex items-center gap-3"><div className="rounded-xl bg-slate-800 p-2 text-white"><BrainCircuit size={22}/></div><div><div className="font-semibold">思辨学伴</div><div className="text-xs tracking-widest text-slate-400">SIBIAN LEARNING COMPANION</div></div></div>
-      <div className="flex items-center gap-2 rounded-full border bg-slate-50 px-3 py-1.5 text-sm text-slate-600"><span className="h-2 w-2 rounded-full bg-emerald-500"/>学习空间 · 七年级信息科技</div>
-    </div></header>
-    <main className="mx-auto grid max-w-7xl gap-8 px-6 py-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+  const [view,setView]=useState<View>("home");
+  const [aiConfigured,setAiConfigured]=useState(false);
+  const [studentCode,setStudentCode]=useState(()=>{try{return localStorage.getItem("sibian.studentCode")??"";}catch{return "";}});
+  const [codeInput,setCodeInput]=useState(studentCode);
+  const [recoveryInput,setRecoveryInput]=useState("");
+  const [records,setRecords]=useState<LearningRecord[]>([]);
+  const [activeRecord,setActiveRecord]=useState<LearningRecord|null>(null);
+  const [fields,setFields]=useState<Record<string,string>>({});
+  const [initialText,setInitialText]=useState("");
+  const [initialKind,setInitialKind]=useState<"answer"|"difficulty">("answer");
+  const [saveState,setSaveState]=useState<SaveState>("idle");
+  const [pageError,setPageError]=useState("");
+  const [chatText,setChatText]=useState("");
+  const [chatStage,setChatStage]=useState<"explore"|"revise"|"reflect">("explore");
+  const [sending,setSending]=useState(false);
+  const [pendingMessageId,setPendingMessageId]=useState("");
+  const [fadeReason,setFadeReason]=useState("");
+  const [selectedContextIds,setSelectedContextIds]=useState<string[]>([]);
+  const [contextSaving,setContextSaving]=useState(false);
+  const [showHistory,setShowHistory]=useState(false);
+  const [teacherAuthenticated,setTeacherAuthenticated]=useState(false);
+  const [teacherUsername,setTeacherUsername]=useState("teacher");
+  const [teacherPassword,setTeacherPassword]=useState("");
+  const [teacherBusy,setTeacherBusy]=useState(false);
+  const [teacherError,setTeacherError]=useState("");
+  const [teacherPage,setTeacherPage]=useState<TeacherPage|null>(null);
+  const [teacherQuery,setTeacherQuery]=useState("");
+  const [teacherLesson,setTeacherLesson]=useState("all");
+  const [teacherStatus,setTeacherStatus]=useState("all");
+  const [teacherPageNo,setTeacherPageNo]=useState(1);
+  const [teacherRecord,setTeacherRecord]=useState<LearningRecord|null>(null);
+  const [recoveryResult,setRecoveryResult]=useState<{code:string;expiresAt:string}|null>(null);
+
+  const lesson=activeRecord?lessons.find(item=>item.id===activeRecord.lessonId):undefined;
+  const studentRecords=useMemo(()=>records.filter(record=>record.studentCode===studentCode),[records,studentCode]);
+  const submittedCount=useMemo(()=>new Set(studentRecords.filter(record=>record.status==="submitted").map(record=>record.lessonId)).size,[studentRecords]);
+  const nextLesson=lessons.find(item=>!studentRecords.some(record=>record.lessonId===item.id&&record.status==="submitted"))??lessons[4];
+  const priorRecords=useMemo(()=>studentRecords.filter(record=>activeRecord&&record.lessonId<activeRecord.lessonId&&(record.fields.revised?.trim()||record.fields.initial?.trim()||record.initialAttempt?.text)),[studentRecords,activeRecord]);
+
+  useEffect(()=>{
+    let alive=true;
+    void (async()=>{
+      try{
+        const status=await fetchStatus();
+        const data=await fetchRecords();
+        if(!alive)return;
+        setAiConfigured(status.data.aiConfigured);
+        setTeacherAuthenticated(status.data.teacherAuthenticated);
+        setRecords(data.records);
+      }catch(error){if(alive)setPageError(errorText(error));}
+    })();
+    return ()=>{alive=false;};
+  },[]);
+  useEffect(()=>{try{if(studentCode)localStorage.setItem("sibian.studentCode",studentCode);else localStorage.removeItem("sibian.studentCode");}catch{}},[studentCode]);
+
+  useEffect(()=>{
+    if(!activeRecord||activeRecord.status!=="draft"||!studentCode)return;
+    if(JSON.stringify(fields)===JSON.stringify(activeRecord.fields))return;
+    const recordId=activeRecord.id;
+    const timer=window.setTimeout(()=>{
+      setSaveState("saving");
+      void saveRecord(recordId,studentCode,fields).then(result=>{
+        setActiveRecord(current=>current?.id===recordId?result.record:current);
+        setRecords(current=>current.map(item=>item.id===recordId?result.record:item));
+        setSaveState("saved");
+      }).catch(error=>{
+        setSaveState("error");
+        setPageError(errorText(error));
+      });
+    },700);
+    return ()=>window.clearTimeout(timer);
+  },[fields,activeRecord,studentCode]);
+
+  async function refreshRecords(){
+    const result=await fetchRecords();
+    setRecords(result.records);
+    return result.records;
+  }
+  function useRecord(record:LearningRecord){
+    setActiveRecord(record);setFields(record.fields??{});setInitialText(record.initialAttempt?.text??"");
+    setInitialKind(record.initialAttempt?.kind??"answer");setSelectedContextIds(record.context?.map(item=>item.recordId)??[]);
+    setSaveState("idle");setPageError("");setChatText("");setPendingMessageId("");setShowHistory(false);
+  }
+  async function chooseStudentCode(){
+    const normalized=codeInput.trim();
+    if(!/^[A-Za-z0-9_\-\u4e00-\u9fff]{1,24}$/.test(normalized)){
+      setPageError("学习编号请使用1–24位字母、数字、中文、下划线或连字符。");return;
+    }
+    setStudentCode(normalized);setPageError("");
+    try{await refreshRecords();}catch(error){setPageError(errorText(error));}
+  }
+  async function openLesson(lessonId:number){
+    if(!studentCode){setPageError("请先设置学习编号，再开始课程。");return;}
+    setPageError("");
+    try{
+      const found=records.filter(record=>record.studentCode===studentCode&&record.lessonId===lessonId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+      const record=found??(await createRecord(studentCode,lessonId)).record;
+      useRecord(record);setView("lesson");
+      if(!found)setRecords(current=>[record,...current]);
+    }catch(error){setPageError(errorText(error));}
+  }
+  function updateRecord(record:LearningRecord){
+    setActiveRecord(record);setRecords(current=>current.map(item=>item.id===record.id?record:item));
+  }
+  async function confirmInitial(){
+    if(!activeRecord||!studentCode)return;
+    try{
+      const result=await saveInitialAttempt(activeRecord.id,studentCode,initialText,initialKind);
+      updateRecord(result.record);setPageError("");
+    }catch(error){setPageError(errorText(error));}
+  }
+  async function confirmPreviousContext(){
+    if(!activeRecord||!studentCode)return;
+    setContextSaving(true);
+    try{
+      const result=await confirmContext(activeRecord.id,studentCode,selectedContextIds);
+      updateRecord(result.record);setPageError("");
+    }catch(error){setPageError(errorText(error));}
+    finally{setContextSaving(false);}
+  }
+  async function sendMessage(action:"message"|"increase"|"fade"="message"){
+    if(!activeRecord||!studentCode||sending)return;
+    if(action==="message"&&!chatText.trim())return;
+    if(action==="fade"&&!fadeReason.trim()){setPageError("请先说明自己已经能独立完成哪一步。");return;}
+    const messageId=pendingMessageId||newId();
+    setPendingMessageId(messageId);setSending(true);setPageError("");
+    try{
+      const result=await sendChat(activeRecord.id,{
+        studentCode,message:action==="message"?chatText.trim():"",messageId,stage:chatStage,action,
+        ...(action==="fade"?{reason:fadeReason.trim()}:{}),
+      });
+      updateRecord(result.record);setChatText("");setFadeReason("");setPendingMessageId("");
+    }catch(error){
+      setPageError(errorText(error));
+      try{const latest=await fetchRecord(activeRecord.id,studentCode);updateRecord(latest.record);}catch{}
+    }finally{setSending(false);}
+  }
+  async function finishLesson(){
+    if(!activeRecord||!studentCode)return;
+    try{
+      const result=await submitRecord(activeRecord.id,studentCode);
+      updateRecord(result.record);setPageError("任务单已提交，历史过程已保留。");
+    }catch(error){setPageError(errorText(error));}
+  }
+  async function continueEditing(){
+    if(!activeRecord||!studentCode)return;
+    try{const result=await reopenRecord(activeRecord.id,studentCode);updateRecord(result.record);setPageError("");}
+    catch(error){setPageError(errorText(error));}
+  }
+  async function restoreLearning(){
+    if(!recoveryInput.trim())return;
+    try{
+      const result=await redeemRecovery(recoveryInput.trim());
+      setStudentCode(result.studentCode);setCodeInput(result.studentCode);setRecords(result.records);setRecoveryInput("");setPageError("学习记录已恢复到当前设备。");
+    }catch(error){setPageError(errorText(error));}
+  }
+  async function enterTeacher(){
+    setView("teacher");setTeacherError("");setTeacherRecord(null);
+    try{await teacherMe();setTeacherAuthenticated(true);await loadTeacherRecords(1);}
+    catch{setTeacherAuthenticated(false);}
+  }
+  async function loadTeacherRecords(page=teacherPageNo){
+    const params=new URLSearchParams({page:String(page),limit:"20"});
+    if(teacherQuery.trim())params.set("q",teacherQuery.trim());
+    if(teacherLesson!=="all")params.set("lessonId",teacherLesson);
+    if(teacherStatus!=="all")params.set("status",teacherStatus);
+    try{const result=await fetchTeacherRecords(params);setTeacherPage(result);setTeacherPageNo(page);}
+    catch(error){setTeacherError(errorText(error));}
+  }
+  async function login(){
+    setTeacherBusy(true);setTeacherError("");
+    try{await teacherLogin(teacherUsername,teacherPassword);setTeacherAuthenticated(true);setTeacherPassword("");await loadTeacherRecords(1);}
+    catch(error){setTeacherError(errorText(error));}
+    finally{setTeacherBusy(false);}
+  }
+  async function logout(){
+    await teacherLogout().catch(()=>undefined);setTeacherAuthenticated(false);setTeacherPage(null);setTeacherRecord(null);
+  }
+  async function openTeacherRecord(id:string){
+    try{const result=await fetchTeacherRecord(id);setTeacherRecord(result.record);setRecoveryResult(null);}
+    catch(error){setTeacherError(errorText(error));}
+  }
+  async function generateRecovery(record:LearningRecord){
+    try{const result=await createRecovery(record.learnerId,record.studentCode);setRecoveryResult({code:result.code,expiresAt:result.expiresAt});}
+    catch(error){setTeacherError(errorText(error));}
+  }
+
+  return <div className="min-h-screen bg-[#f6f7f9] text-slate-900">
+    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 sm:px-6">
+        <button className="flex items-center gap-3 text-left" onClick={()=>{setView("home");setActiveRecord(null);}}>
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white"><BrainCircuit size={20}/></span>
+          <span><span className="block text-sm font-semibold tracking-tight">思辨学伴</span><span className="block text-[10px] tracking-[.18em] text-slate-400">SIBIAN LEARNING COMPANION</span></span>
+        </button>
+        <div className="flex items-center gap-2">
+          <Button variant={view==="home"||view==="lesson"?"secondary":"ghost"} size="sm" onClick={()=>{setView("home");setActiveRecord(null);}}>学生学习</Button>
+          <Button variant={view==="teacher"?"secondary":"ghost"} size="sm" onClick={()=>void enterTeacher()}><ShieldCheck size={15}/>教师管理</Button>
+          <span className="ml-2 hidden h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 sm:flex"><UserRound size={16}/></span>
+        </div>
+      </div>
+    </header>
+
+    {pageError&&<div className="mx-auto mt-4 flex max-w-[1440px] items-start justify-between gap-3 px-4 sm:px-6"><div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{pageError}</div><button className="text-xs text-slate-400" onClick={()=>setPageError("")}>关闭</button></div>}
+
+    {view==="home"&&<main className="mx-auto grid max-w-[1440px] gap-7 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="space-y-7">
-        <div className="rounded-3xl bg-slate-900 p-8 text-white shadow-sm md:p-10"><div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs text-slate-200"><GraduationCap size={14}/>单元任务 · 5 课时</div><h1 className="text-3xl font-semibold tracking-tight md:text-4xl">制作一张校园科普海报</h1><p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">从发现问题、检索资料到判断证据与创意表达，让自己的想法一步步成为作品。</p><div className="mt-8 flex flex-wrap items-center gap-4"><button className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-100">开启第一课 <ChevronRight size={16}/></button><span className="text-xs text-slate-400">先独立思考，再与 AI 学伴一起探索</span></div></div>
-        <div className="flex items-end justify-between"><div><h2 className="text-xl font-semibold">你的探索路径</h2><p className="mt-1 text-sm text-slate-500">五节课，把想法一步步变成作品</p></div><span className="text-xs text-slate-400">0 / 5 已完成</span></div>
-        <div className="grid gap-3">{lessons.map(([title,subtitle,output,dimension],i)=><button key={title} className="group flex w-full items-center gap-4 rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700"><BookOpen size={22}/></div><div className="min-w-0 flex-1"><div className="mb-1 flex flex-wrap items-center gap-2"><span className="text-xs font-medium text-slate-500">第 {i+1} 课</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">{dimension}</span></div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-slate-500">{subtitle}</p><p className="mt-2 text-xs text-slate-400">学习成果：{output}</p></div><ChevronRight size={20} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-slate-700"/></button>)}</div>
+        <div className="relative overflow-hidden rounded-[28px] bg-[#202735] px-7 py-9 text-white shadow-sm sm:px-10 sm:py-11">
+          <div className="absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10"/><div className="absolute -right-2 -top-12 h-52 w-52 rounded-full border border-white/10"/>
+          <Badge variant="outline" className="border-white/20 bg-white/10 text-slate-200"><GraduationCap size={13} className="mr-1"/>七年级信息科技 · 固定五课时</Badge>
+          <h1 className="mt-6 max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]">把一个问题，变成一张<br className="hidden sm:block"/>有依据的校园科普海报。</h1>
+          <p className="mt-4 max-w-xl text-sm leading-7 text-slate-300">从明确需求、选择工具，到核查证据与创意表达。先写下自己的想法，再与 AI 学伴一起推进。</p>
+          <div className="mt-8 flex flex-wrap items-center gap-4">
+            <Button size="lg" variant="secondary" onClick={()=>void openLesson(nextLesson.id)}>{submittedCount===5?"回看学习成果":studentRecords.length?"继续学习":"开启第一课"}<ArrowRight size={16}/></Button>
+            <span className="text-xs text-slate-400">当前建议：第 {nextLesson.id} 课 · {nextLesson.title}</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold tracking-tight">你的探索路径</h2><p className="mt-1 text-sm text-slate-500">五节课，把想法一步步变成作品</p></div><div className="text-sm text-slate-500">{submittedCount} / 5 课时已提交</div></div>
+        <div className="grid gap-3">
+          {lessons.map(item=>{
+            const record=studentRecords.filter(entry=>entry.lessonId===item.id).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+            const done=record?.status==="submitted";
+            return <button key={item.id} onClick={()=>void openLesson(item.id)} className="group flex w-full items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,.03)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md sm:p-5">
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${done?"bg-emerald-50 text-emerald-700":"bg-slate-100 text-slate-700"}`}>{done?<CheckCircle2 size={22}/>:<BookOpen size={21}/>}</span>
+              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2 text-xs text-slate-400"><span>第 {item.id} 课</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{item.dimension}</span>{done&&<Badge variant="success">已提交</Badge>}{record&&!done&&<Badge variant="muted">草稿</Badge>}</span><strong className="mt-1 block text-[15px] font-semibold">{item.title}</strong><span className="mt-1 block text-sm text-slate-500">{item.subtitle}</span><span className="mt-2 block text-xs text-slate-400">学习成果：{item.outcome}</span></span>
+              <ChevronRight className="shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-slate-600" size={20}/>
+            </button>;
+          })}
+        </div>
       </section>
-      <aside className="space-y-4"><div className="rounded-2xl border bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h3 className="font-semibold">我的学习进度</h3><LayoutDashboard size={17} className="text-slate-400"/></div><div className="my-6 flex items-center justify-center"><div className="flex h-36 w-36 flex-col items-center justify-center rounded-full border-[10px] border-slate-100"><strong className="text-3xl">0<span className="text-base text-slate-400">/5</span></strong><span className="mt-1 text-xs text-slate-500">课时已完成</span></div></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"/><p className="mt-4 text-sm text-slate-500">不急着找答案，先试着找方向。</p></div><div className="rounded-2xl border bg-white p-5"><div className="flex items-center gap-2 font-semibold"><MessageCircle size={17}/>AI 学伴</div><p className="mt-2 text-sm leading-6 text-slate-500">先写下你的初步想法或遇到的困难，学伴会通过提问帮助你继续思考。</p></div><div className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 text-xs text-slate-500"><ShieldCheck size={16}/>使用匿名编号，记录自己的思考</div></aside>
-    </main></div>;
+      <aside className="space-y-4">
+        <Card><CardHeader className="pb-2"><CardTitle className="flex items-center justify-between text-base">我的学习进度<LayoutDashboard size={17} className="text-slate-400"/></CardTitle></CardHeader><CardContent>
+          <div className="my-5 flex items-center justify-center"><div className="flex h-36 w-36 flex-col items-center justify-center rounded-full border-[10px] border-slate-100" style={{background:`conic-gradient(#525f75 ${submittedCount*20}%, #f1f5f9 0)`}}><div className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-white"><strong className="text-3xl tabular-nums">{submittedCount}<span className="text-base text-slate-400">/5</span></strong><span className="mt-1 text-xs text-slate-500">课时已提交</span></div></div></div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-slate-700 transition-all" style={{width:`${submittedCount*20}%`}}/></div><p className="mt-4 text-sm leading-6 text-slate-500">不急着找答案，先试着找方向。每一次修改，都留下自己的思考依据。</p>
+        </CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><UserRound size={17}/>学习编号</CardTitle></CardHeader><CardContent className="space-y-3">
+          <p className="text-xs leading-5 text-slate-500">同一位学习者的五课记录使用同一个编号。编号不是登录密码。</p>
+          <div className="flex gap-2"><Input value={codeInput} onChange={event=>setCodeInput(event.target.value)} placeholder="输入学习编号" maxLength={24}/><Button onClick={()=>void chooseStudentCode()} size="sm">保存</Button></div>
+          {studentCode&&<Badge variant="success">当前编号：{studentCode}</Badge>}
+          <div className="border-t pt-3"><label className="text-xs font-medium text-slate-600">换设备？输入教师提供的恢复码</label><div className="mt-2 flex gap-2"><Input value={recoveryInput} onChange={event=>setRecoveryInput(event.target.value)} placeholder="32位恢复码"/><Button variant="outline" size="sm" onClick={()=>void restoreLearning()}>恢复</Button></div></div>
+          {studentCode&&<a className="inline-flex items-center gap-2 pt-1 text-xs text-slate-500 hover:text-slate-900" href={`/api/student/export?studentCode=${encodeURIComponent(studentCode)}`}><Download size={14}/>导出我的学习记录</a>}
+        </CardContent></Card>
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 text-xs leading-5 text-slate-500"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-slate-400"/>学习过程以匿名编号保存。请勿在任务单中填写真实姓名、电话或家庭住址。</div>
+      </aside>
+    </main>}
+
+    {view==="lesson"&&activeRecord&&lesson&&<main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3"><Button variant="ghost" size="icon" onClick={()=>{setView("home");setActiveRecord(null);}} aria-label="返回课程列表"><ArrowLeft size={18}/></Button><div><div className="text-xs text-slate-400">互联网信息检索 / 第 {lesson.id} 课</div><h1 className="mt-1 text-xl font-semibold">{lesson.title}</h1></div></div>
+        <div className="flex items-center gap-2 text-xs text-slate-500"><span className="flex items-center gap-1">{saveState==="saving"?<Loader2 size={13} className="animate-spin"/>:saveState==="saved"?<Check size={13} className="text-emerald-600"/>:<Clock3 size={13}/>} {saveState==="saving"?"保存中":saveState==="saved"?"已同步":saveState==="error"?"保存失败":"自动保存已开启"}</span><Badge variant={activeRecord.status==="submitted"?"success":"muted"}>{activeRecord.status==="submitted"?"已提交":"草稿"}</Badge></div>
+      </div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
+        <section className="space-y-5">
+          <Card><CardContent className="space-y-4 pt-6">
+            <div className="flex flex-wrap items-center gap-2"><Badge variant="outline">本课重点 · {lesson.dimension}</Badge><Badge variant="secondary">成果 · {lesson.outcome}</Badge></div>
+            <h2 className="text-lg font-semibold">本课任务</h2><p className="text-sm leading-7 text-slate-600">{lesson.task}</p>
+            <div className="rounded-xl bg-slate-50 p-4"><div className="mb-2 flex items-center gap-2 text-sm font-semibold"><CircleHelp size={16} className="text-slate-500"/>学习提示</div><p className="text-sm leading-6 text-slate-600">{lesson.overview}</p></div>
+          </CardContent></Card>
+          {!activeRecord.initialAttempt&&<Card className="border-slate-300"><CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Sparkles size={17}/>先完成独立初答</CardTitle><p className="text-sm text-slate-500">在获得 AI 帮助前，先留下自己的想法或具体困难。至少8个有效字，确认后不能覆盖。</p></CardHeader><CardContent className="space-y-3">
+            <div className="flex gap-2"><Button size="sm" variant={initialKind==="answer"?"secondary":"outline"} onClick={()=>setInitialKind("answer")}>我的初步想法</Button><Button size="sm" variant={initialKind==="difficulty"?"secondary":"outline"} onClick={()=>setInitialKind("difficulty")}>我遇到的困难</Button></div>
+            <Textarea rows={4} value={initialText} onChange={event=>setInitialText(event.target.value)} placeholder="先写下你现在的理解、判断，或者具体卡住的地方……"/>
+            <div className="flex justify-end"><Button onClick={()=>void confirmInitial()} disabled={initialText.trim().length<8}>确认并保存初答</Button></div>
+          </CardContent></Card>}
+          {activeRecord.initialAttempt&&<Card><CardContent className="pt-5"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 size={16} className="text-emerald-600"/>独立初答已确认</div><Badge variant="outline">{activeRecord.initialAttempt.provenance==="legacy"?"历史补录":"AI介入前"}</Badge></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{activeRecord.initialAttempt.text}</p></CardContent></Card>}
+          <Card><CardHeader className="pb-3"><CardTitle className="flex items-center justify-between text-base"><span className="flex items-center gap-2"><BookOpen size={17}/>学习任务单</span><span className="text-xs font-normal text-slate-400">填写过程自动保存</span></CardTitle></CardHeader><CardContent className="space-y-5">
+            {lesson.fields.map((field,index)=><div key={field.key} className="space-y-2"><label htmlFor={`field-${field.key}`} className="flex items-center gap-2 text-sm font-medium"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500">{index+1}</span>{field.label}<span className="text-xs font-normal text-slate-400">必填</span></label><Textarea id={`field-${field.key}`} rows={field.key==="initial"?3:4} disabled={activeRecord.status==="submitted"} value={fields[field.key]??""} onChange={event=>setFields(current=>({...current,[field.key]:event.target.value}))} placeholder={field.placeholder}/></div>)}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><Button variant="outline" onClick={()=>setShowHistory(value=>!value)}><FileClock size={15}/>{showHistory?"收起历史版本":"查看历史版本"}</Button>{activeRecord.status==="submitted"?<Button onClick={()=>void continueEditing()}>继续修改</Button>:<Button onClick={()=>void finishLesson()}>检查并提交任务单<ArrowRight size={15}/></Button>}</div>
+            {showHistory&&<div className="space-y-3 rounded-xl bg-slate-50 p-4"><div className="text-sm font-semibold">任务单历史版本</div>{activeRecord.revisions.length===0?<p className="text-xs text-slate-500">尚无历史版本。提交、修改和重新提交会保留版本快照。</p>:activeRecord.revisions.slice().reverse().map((revision,index)=><div key={revision.id} className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 last:border-0 last:pb-0"><div><div className="text-xs font-medium">{revision.reason==="submitted"?"提交版本":revision.reason==="reopened"?"重新修改前版本":"任务单修改"}</div><div className="mt-1 text-xs text-slate-500">{new Date(revision.time).toLocaleString()}</div></div><Badge variant="outline">{revision.status==="submitted"?"已提交":"草稿"}</Badge></div>)}</div>}
+          </CardContent></Card>
+          {priorRecords.length>0&&<Card><CardHeader className="pb-3"><CardTitle className="text-base">衔接前课成果</CardTitle><p className="text-sm text-slate-500">可选择同一学习编号下更早课时的成果，确认后作为本课 AI 对话参考。</p></CardHeader><CardContent className="space-y-3">
+            {priorRecords.map(record=><label key={record.id} className="flex cursor-pointer items-start gap-3 rounded-xl border bg-white p-3"><input type="checkbox" className="mt-1 accent-slate-800" checked={selectedContextIds.includes(record.id)} disabled={activeRecord.status==="submitted"} onChange={event=>setSelectedContextIds(current=>event.target.checked?[...current,record.id].slice(-4):current.filter(id=>id!==record.id))}/><span className="min-w-0 flex-1"><span className="block text-sm font-medium">第 {record.lessonId} 课 · {lessons[record.lessonId-1].title}</span><span className="mt-1 block line-clamp-2 text-xs leading-5 text-slate-500">{record.fields.revised||record.initialAttempt?.text||record.fields.initial}</span></span><Badge variant={record.status==="submitted"?"success":"muted"}>{record.status==="submitted"?"已提交":"草稿"}</Badge></label>)}
+            <div className="flex justify-end"><Button variant="outline" size="sm" disabled={activeRecord.status==="submitted"||contextSaving} onClick={()=>void confirmPreviousContext()}>{contextSaving&&<Loader2 size={14} className="animate-spin"/>}确认衔接选择</Button></div>
+            {activeRecord.context.length>0&&<p className="text-xs text-emerald-700">已确认 {activeRecord.context.length} 份前课成果快照。</p>}
+          </CardContent></Card>}
+        </section>
+
+        <aside className="xl:sticky xl:top-24">
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between border-b bg-white px-5 py-4"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white"><BrainCircuit size={19}/></span><span><strong className="block text-sm">AI 学伴</strong><span className="block text-xs text-slate-400">陪你想清楚，而不是替你完成</span></span></div><Badge variant="outline">提示 {activeRecord.level}/3</Badge></div>
+            {!aiConfigured&&<div className="border-b bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">AI 服务尚未配置。你仍可以完成任务单，配置 DeepSeek Key 后即可启用对话。</div>}
+            <div className="chat-scroll h-[420px] space-y-4 overflow-y-auto bg-slate-50/70 p-4">
+              <div className="flex gap-2"><span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-600 shadow-sm"><Sparkles size={15}/></span><div className="max-w-[88%] rounded-2xl rounded-tl-sm border bg-white px-3.5 py-3 text-sm leading-6 text-slate-600">你好！我们先从你的想法开始。我会通过提问和线索帮助你一步步完成本课任务。</div></div>
+              {activeRecord.messages.map(message=><div key={message.id} className={`flex gap-2 ${message.role==="user"?"justify-end":""}`}>{message.role==="assistant"&&<span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-600 shadow-sm"><BrainCircuit size={15}/></span>}<div className={`max-w-[88%] rounded-2xl px-3.5 py-3 text-sm leading-6 ${message.role==="user"?"rounded-tr-sm bg-slate-800 text-white":"rounded-tl-sm border bg-white text-slate-700"}`}><p className="whitespace-pre-wrap">{message.content}</p><div className={`mt-2 text-[10px] ${message.role==="user"?"text-slate-300":"text-slate-400"}`}>{message.role==="user"?"你":"AI 学伴"} · {new Date(message.time).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</div></div>{message.role==="user"&&<span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-slate-600"><UserRound size={15}/></span>}</div>)}
+              {sending&&<div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 size={14} className="animate-spin"/>学伴正在整理思路…</div>}
+            </div>
+            <div className="space-y-3 border-t bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1 rounded-lg bg-slate-100 p-1">{(Object.keys(stageNames) as Array<keyof typeof stageNames>).map(stage=><button key={stage} onClick={()=>setChatStage(stage)} className={`rounded-md px-2.5 py-1 text-xs ${chatStage===stage?"bg-white font-medium text-slate-800 shadow-sm":"text-slate-500"}`}>{stageNames[stage]}</button>)}</div><span className="text-[11px] text-slate-400">当前提示等级 {activeRecord.level}</span></div>
+              <Textarea rows={3} disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending} value={chatText} onChange={event=>setChatText(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}}} placeholder={!activeRecord.initialAttempt?"请先完成独立初答，再开始对话":activeRecord.status==="submitted"?"本课已提交，继续修改后可恢复对话":"写下你的想法或具体遇到的困难…"} />
+              <div className="flex items-center justify-between gap-2"><div className="flex gap-2"><Button size="sm" variant="outline" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||activeRecord.level>=3} onClick={()=>void sendMessage("increase")}><Sparkles size={13}/>需要提示</Button><Button size="sm" variant="ghost" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||activeRecord.level===0} onClick={()=>setFadeReason(value=>value?"": " ")}>减少提示</Button></div><Button size="sm" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||!chatText.trim()} onClick={()=>void sendMessage()}>{sending?<Loader2 size={14} className="animate-spin"/>:<Send size={14}/>}发送</Button></div>
+              {fadeReason!==""&&<div className="space-y-2"><Textarea rows={2} value={fadeReason.trimStart()} onChange={event=>setFadeReason(event.target.value)} placeholder="说明你已经能独立完成哪一步…"/><div className="flex justify-end"><Button size="sm" variant="outline" disabled={sending||!fadeReason.trim()} onClick={()=>void sendMessage("fade")}>确认减少提示</Button></div></div>}
+            </div>
+          </Card>
+          <div className="mt-3 flex items-start gap-2 px-1 text-xs leading-5 text-slate-400"><PanelRight size={14} className="mt-0.5 shrink-0"/>AI 学伴不会替你核验网页，也不会自动评分。请把实际检索到的资料和证据带进讨论。</div>
+        </aside>
+      </div>
+    </main>}
+
+    {view==="teacher"&&<main className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-medium uppercase tracking-[.18em] text-slate-400">Teacher workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">学习过程管理</h1><p className="mt-2 text-sm text-slate-500">查看学生的初答、对话、任务单版本与学习事件，不修改学生内容。</p></div>{teacherAuthenticated&&<Button variant="outline" onClick={()=>void logout()}><LogOut size={15}/>退出教师管理</Button>}</div>
+      {!teacherAuthenticated?<Card className="mx-auto max-w-md"><CardHeader><CardTitle className="text-lg">教师登录</CardTitle><p className="text-sm text-slate-500">使用首次初始化时设置的教师账号。</p></CardHeader><CardContent className="space-y-3"><div><label className="mb-1.5 block text-sm font-medium">账号</label><Input value={teacherUsername} onChange={event=>setTeacherUsername(event.target.value)} autoComplete="username"/></div><div><label className="mb-1.5 block text-sm font-medium">密码</label><Input type="password" value={teacherPassword} onChange={event=>setTeacherPassword(event.target.value)} autoComplete="current-password" onKeyDown={event=>{if(event.key==="Enter")void login();}}/></div>{teacherError&&<p className="text-sm text-rose-600">{teacherError}</p>}<Button className="w-full" disabled={teacherBusy||!teacherPassword} onClick={()=>void login()}>{teacherBusy&&<Loader2 size={15} className="animate-spin"/>}登录管理端</Button></CardContent></Card>
+      :<div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <Card><CardContent className="space-y-4 pt-6">
+          <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_160px_140px_auto]"><Input value={teacherQuery} onChange={event=>setTeacherQuery(event.target.value)} placeholder="搜索学习编号或记录内容"/><select className="h-10 rounded-lg border bg-white px-3 text-sm" value={teacherLesson} onChange={event=>setTeacherLesson(event.target.value)}><option value="all">全部课时</option>{lessons.map(item=><option key={item.id} value={item.id}>第{item.id}课</option>)}</select><select className="h-10 rounded-lg border bg-white px-3 text-sm" value={teacherStatus} onChange={event=>setTeacherStatus(event.target.value)}><option value="all">全部状态</option><option value="draft">草稿</option><option value="submitted">已提交</option></select><Button variant="outline" onClick={()=>void loadTeacherRecords(1)}><RefreshCw size={14}/>筛选</Button></div>
+          <div className="flex items-center justify-between text-xs text-slate-400"><span>共 {teacherPage?.total??0} 条学习记录</span><a className="inline-flex items-center gap-1 hover:text-slate-800" href="/api/teacher/export"><Download size={13}/>导出筛选记录（JSON）</a></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead><tr className="border-b text-xs text-slate-400"><th className="px-3 py-3 font-medium">学习编号</th><th className="px-3 py-3 font-medium">课程</th><th className="px-3 py-3 font-medium">初答</th><th className="px-3 py-3 font-medium">提示</th><th className="px-3 py-3 font-medium">状态</th><th className="px-3 py-3 font-medium">更新时间</th></tr></thead><tbody>{teacherPage?.records.map(record=><tr key={record.id} onClick={()=>void openTeacherRecord(record.id)} className={`cursor-pointer border-b last:border-0 hover:bg-slate-50 ${teacherRecord?.id===record.id?"bg-slate-50":""}`}><td className="px-3 py-3 font-medium">{record.studentCode}</td><td className="px-3 py-3">第{record.lessonId}课</td><td className="px-3 py-3">{record.initialAttempt?"已确认":"未确认"}</td><td className="px-3 py-3">{record.level}/3</td><td className="px-3 py-3"><Badge variant={record.status==="submitted"?"success":"muted"}>{record.status==="submitted"?"已提交":"草稿"}</Badge></td><td className="px-3 py-3 text-xs text-slate-500">{new Date(record.updatedAt).toLocaleString()}</td></tr>)}</tbody></table></div>
+          {!teacherPage?.records.length&&<div className="py-12 text-center text-sm text-slate-400">没有符合条件的学习记录</div>}
+          <div className="flex items-center justify-between border-t pt-3"><span className="text-xs text-slate-400">第 {teacherPage?.page??1} / {teacherPage?.totalPages??1} 页</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={!teacherPage||teacherPage.page<=1} onClick={()=>void loadTeacherRecords(teacherPageNo-1)}>上一页</Button><Button size="sm" variant="outline" disabled={!teacherPage||teacherPage.page>=teacherPage.totalPages} onClick={()=>void loadTeacherRecords(teacherPageNo+1)}>下一页</Button></div></div>
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-base">学习详情</CardTitle><p className="text-sm text-slate-500">选择左侧记录查看完整学习过程。</p></CardHeader><CardContent>
+          {!teacherRecord?<div className="py-12 text-center text-sm text-slate-400">尚未选择记录</div>:<div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-lg font-semibold">{teacherRecord.studentCode}</div><div className="mt-1 text-xs text-slate-500">第{teacherRecord.lessonId}课 · {lessons[teacherRecord.lessonId-1].title}</div></div><Badge variant={teacherRecord.status==="submitted"?"success":"muted"}>{teacherRecord.status==="submitted"?"已提交":"草稿"}</Badge></div>
+            <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs font-semibold text-slate-500">独立初答</div><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{teacherRecord.initialAttempt?.text??"尚未确认"}</p></div>
+            <div className="space-y-2"><div className="text-xs font-semibold text-slate-500">任务单内容</div>{Object.entries(teacherRecord.fields).map(([key,value])=><div key={key} className="border-b pb-2 last:border-0"><div className="text-xs text-slate-400">{key}</div><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{value||"—"}</p></div>)}</div>
+            <div className="space-y-2"><div className="text-xs font-semibold text-slate-500">完整对话（{teacherRecord.messages.length}条）</div><div className="max-h-64 space-y-2 overflow-y-auto">{teacherRecord.messages.map(message=><div key={message.id} className="rounded-lg bg-slate-50 p-3"><div className="flex justify-between text-[10px] text-slate-400"><span>{message.role==="user"?"学生":"AI学伴"} · {message.source}</span><span>{new Date(message.time).toLocaleString()}</span></div><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">{message.content}</p></div>)}</div></div>
+            <div className="space-y-2"><div className="text-xs font-semibold text-slate-500">过程版本（{teacherRecord.revisions.length}）</div>{teacherRecord.revisions.slice().reverse().map(revision=><div key={revision.id} className="flex justify-between border-b pb-2 text-xs last:border-0"><span>{revision.reason==="submitted"?"提交":revision.reason==="reopened"?"重新修改":"内容修改"}</span><span className="text-slate-400">{new Date(revision.time).toLocaleString()}</span></div>)}</div>
+            <div className="flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant="outline" onClick={()=>void generateRecovery(teacherRecord)}>生成恢复码</Button><a className="inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs hover:bg-slate-50" href={`/api/teacher/records/${teacherRecord.id}/export`}><Download size={13}/>导出此记录</a></div>
+            {recoveryResult&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><div className="text-xs font-semibold text-amber-900">一次性恢复码（30分钟有效）</div><div className="my-2 break-all font-mono text-lg tracking-wider text-amber-950">{recoveryResult.code}</div><div className="text-[11px] text-amber-800">请当面交给对应学习者。此码只显示一次，不能通过记录详情再次查看。</div></div>}
+          </div>}
+        </CardContent></Card>
+      </div>}
+      {teacherError&&<p className="text-sm text-rose-600">{teacherError}</p>}
+    </main>}
+    <footer className="mx-auto mt-10 flex max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-6 text-xs text-slate-400 sm:px-6"><span>思辨学伴 · 七年级《互联网信息检索》</span><span>先思考，再检索；有依据地表达。</span></footer>
+  </div>;
 }
