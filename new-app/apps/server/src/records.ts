@@ -230,7 +230,7 @@ export type TeacherRecordSummary={
   updatedAt:string;learnerId:string;initialAttempt?:LearningRecord["initialAttempt"];
   messageCount:number;revisionCount:number;eventCount:number;submittedAt?:string;
 };
-export function listTeacherRecordSummaries(options:{studentCode?:string;lessonId?:number;status?:string;query?:string;page:number;limit:number}) {
+export function listTeacherRecordSummaries(options:{studentCode?:string|undefined;lessonId?:number|undefined;status?:string|undefined;query?:string|undefined;page:number;limit:number}) {
   const result=listTeacherRecords(options);
   return {...result,records:result.records.map(record=>({
     id:record.id,studentCode:record.studentCode,lessonId:record.lessonId,status:record.status,
