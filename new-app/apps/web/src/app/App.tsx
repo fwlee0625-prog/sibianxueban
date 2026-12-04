@@ -72,7 +72,8 @@ export default function App() {
         if(!alive)return;
         setAiConfigured(status.data.aiConfigured);
         setTeacherAuthenticated(status.data.teacherAuthenticated);
-        setRecords(data.records);\n        if(data.truncated)setPageError("当前访客会话关联的记录超过5000条，列表只显示最近5000条。请使用教师端筛选或导出完整数据。");
+        setRecords(data.records);
+        if(data.truncated)setPageError("当前访客会话关联的记录超过5000条，列表只显示最近5000条。请使用教师端筛选或导出完整数据。");
       }catch(error){if(alive)setPageError(errorText(error));}
     })();
     return ()=>{alive=false;};
