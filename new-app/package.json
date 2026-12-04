@@ -4,11 +4,13 @@
   "version": "2.0.0",
   "packageManager": "pnpm@9.15.0",
   "scripts": {
+    "setup": "node scripts/setup.mjs",
     "dev": "concurrently -k -n web,server -c cyan,green \"pnpm --filter @sibian/web dev\" \"pnpm --filter @sibian/server dev\"",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "start": "pnpm --filter @sibian/server start"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
