@@ -55,7 +55,7 @@ export function StudentHome({studentCode,codeInput,setCodeInput,chooseStudentCod
         </CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><UserRound size={17}/>学习编号</CardTitle></CardHeader><CardContent className="space-y-3">
           <p className="text-xs leading-5 text-slate-500">同一位学习者的五课记录使用同一个编号。编号不是登录密码。</p>
-          <div className="flex gap-2"><Input value={codeInput} onChange={event=>setCodeInput(event.target.value)} placeholder="2–20位大写字母、数字、下划线或连字符" maxLength={20}/><Button onClick={()=>void chooseStudentCode()} size="sm">保存</Button></div>
+          <div className="flex gap-2"><Input value={codeInput} onChange={event=>setCodeInput(event.target.value)} placeholder="新编号2–20位大写；旧版编号可继续使用" maxLength={20}/><Button onClick={()=>void chooseStudentCode()} size="sm">保存</Button></div>
           {studentCode&&<Badge variant="success">当前编号：{studentCode}</Badge>}
           <div className="border-t pt-3"><label className="text-xs font-medium text-slate-600">换设备？输入教师提供的恢复码</label><div className="mt-2 flex gap-2"><Input value={recoveryInput} onChange={event=>setRecoveryInput(event.target.value)} placeholder="32位恢复码"/><Button variant="outline" size="sm" onClick={()=>void restoreLearning()}>恢复</Button></div></div>
           {studentCode&&<div className="flex flex-wrap gap-4 pt-1 text-xs text-slate-500"><a className="inline-flex items-center gap-2 hover:text-slate-900" href={`/api/student/export?studentCode=${encodeURIComponent(studentCode)}`}><Download size={14}/>导出 JSON</a><a className="inline-flex items-center gap-2 hover:text-slate-900" href={`/api/student/export?studentCode=${encodeURIComponent(studentCode)}&format=csv`}>导出 CSV</a></div>}
