@@ -87,7 +87,7 @@ new-app/
 - `routes/shared.ts` 统一请求体、记录编号、学习编号和 CSV 编码。
 
 ### Services / Repositories
-- `services/teacher-record-service.ts` 暴露教师记录查询用例。
+- `services/teacher-record-service.ts` 暴露教师记录查询用例。\n- `services/task-import-service.ts` 负责校验并创建 JSON 任务副本。\n- `services/learner-recovery-service.ts` 负责恢复码签发、哈希校验、一次性消费和设备绑定。
 - `repositories/teacher-record-repository.ts` 负责教师记录分页、摘要、详情 SQL 查询。
 - 学生学习记录的创建、保存、初答、前课衔接、提交、恢复及任务副本导入，目前仍集中在 `records.ts`。后续应拆成 learning / recovery / import 服务及对应 Repository，避免继续扩大该模块。
 
