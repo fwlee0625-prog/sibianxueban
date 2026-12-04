@@ -1,12 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
 import { validAccessibleStudentCode, validLegacyStudentCode, validLessonId, validStudentCode } from "../lesson-rules.js";
-import type { LearningRecord, LessonId } from "../records.js";
+import type { LearningRecord } from "../records.js";
+import type { LessonId } from "../lesson-rules.js";
 
 type Row={owner_id:string;id:string;student_code:string;lesson_id:number;status:string;payload_json:string;revision:number;created_at:string;updated_at:string};
 const now=()=>new Date().toISOString();
-const id=()=>crypto.randomUUID();
+const id=()=>randomUUID();
 const recordLimit=25;
 const maxPayloadBytes=800_000;
 
@@ -25,7 +27,7 @@ function readOwned(owner: string, recordId: string): {record:LearningRecord;revi
   const row = db.prepare("SELECT * FROM learning_records WHERE owner_id=? AND id=?").get(owner,recordId) as Row | undefined;
   return row ? {record:parseRow(row),revision:row.revision} : null;
 }
-function writeRecord(owner: string, record: LearningRecord, expectedRevision: number): LearningRecord {
+export function writeRecord(owner: string, record: LearningRecord, expectedRevision: number): LearningRecord {
   const updatedAt = now();
   const next = { ...record, updatedAt };
   const payload = JSON.stringify(next);
