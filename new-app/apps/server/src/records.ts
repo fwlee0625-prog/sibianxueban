@@ -287,7 +287,7 @@ export function importTaskCopies(viewerOwner:string,studentCode:string,sourceRec
       if(!validLessonId(source.lessonId)||typeof source.id!=="string"||!source.id.trim()) throw new AppError(400,"INVALID_IMPORT","导入记录缺少原始编号或有效课时。");
       const sourceMetadata=source.metadata&&typeof source.metadata==="object"&&!Array.isArray(source.metadata)?source.metadata as Record<string,unknown>:{};
       const sourceId=(typeof sourceMetadata.importSourceId==="string"?sourceMetadata.importSourceId:source.id).slice(0,120);
-      const duplicate=db.prepare("SELECT 1 FROM learning_records WHERE owner_id=? AND student_code=? AND payload_json LIKE ? LIMIT 1").get(owner,studentCode,`%"importSourceId":"${sourceId.replace(/[%_]/g,"")}"%`);
+      const duplicate=db.prepare("SELECT 1 FROM learning_records WHERE owner_id=? AND student_code=? AND json_extract(payload_json,'$.metadata.importSourceId')=? LIMIT 1").get(owner,studentCode,sourceId);
       if(duplicate){skipped++;continue;}
       const count=(db.prepare("SELECT COUNT(*) AS total FROM learning_records WHERE owner_id=? AND student_code=?").get(owner,studentCode) as {total:number}).total;
       if(count>=recordLimit) throw new AppError(429,"RECORD_LIMIT","这个学习编号已达到25条记录上限，请先导出并联系教师整理。");
