@@ -18,7 +18,7 @@ const bodyOf=(req:Request):Record<string,unknown>=>{
   if(!isObject(req.body)) throw new AppError(400,"INVALID_BODY","请求内容格式不正确。");
   return req.body;
 };
-const studentCodeOf=(value:unknown):string=>{
+const recordIdOf=(req:Request):string=>{\n  const value=recordIdOf(req);\n  if(typeof value!=="string"||!value) throw new AppError(400,"INVALID_RECORD_ID","学习记录编号不正确。");\n  return value;\n};\nconst studentCodeOf=(value:unknown):string=>{
   if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。");
   return value;
 };
@@ -59,21 +59,21 @@ router.post("/records",wrap(async(req,res)=>{
 router.get("/records/:recordId",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),studentCode=studentCodeOf(req.query.studentCode);
   res.setHeader("Cache-Control","no-store");
-  res.json({record:getRecordForStudent(owner,studentCode,req.params.recordId)});
+  res.json({record:getRecordForStudent(owner,studentCode,recordIdOf(req))});
 }));
 router.put("/records/:recordId",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
-  const record=saveDraft(owner,req.params.recordId,studentCodeOf(body.studentCode),body.fields);
+  const record=saveDraft(owner,recordIdOf(req),studentCodeOf(body.studentCode),body.fields);
   res.json({record,saved:true});
 }));
 router.post("/records/:recordId/initial-attempt",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
-  const record=saveInitialAttempt(owner,req.params.recordId,studentCodeOf(body.studentCode),body.text,body.kind);
+  const record=saveInitialAttempt(owner,recordIdOf(req),studentCodeOf(body.studentCode),body.text,body.kind);
   res.json({record,saved:true});
 }));
 router.post("/records/:recordId/context",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
-  const record=confirmContext(owner,req.params.recordId,studentCodeOf(body.studentCode),body.sourceRecordIds);
+  const record=confirmContext(owner,recordIdOf(req),studentCodeOf(body.studentCode),body.sourceRecordIds);
   res.json({record,saved:true});
 }));
 router.post("/records/:recordId/chat",wrap(async(req,res)=>{
@@ -82,16 +82,16 @@ router.post("/records/:recordId/chat",wrap(async(req,res)=>{
   if(typeof body.messageId!=="string"||typeof body.stage!=="string"||!["explore","revise","reflect"].includes(body.stage)) throw new AppError(400,"INVALID_CHAT","对话参数不正确。");
   if(body.action!==undefined&&!["message","increase","fade"].includes(String(body.action))) throw new AppError(400,"INVALID_CHAT_ACTION","提示操作不正确。");
   if(body.reason!==undefined&&(typeof body.reason!=="string"||body.reason.length>1000)) throw new AppError(400,"INVALID_CHAT_REASON","提示说明过长。");
-  const result=await submitChat(owner,req.params.recordId,{studentCode,message:typeof body.message==="string"?body.message:"",messageId:body.messageId,stage:body.stage as "explore"|"revise"|"reflect",...(body.action?{action:body.action as "message"|"increase"|"fade"}:{}),...(typeof body.reason==="string"?{reason:body.reason}:{})});
+  const result=await submitChat(owner,recordIdOf(req),{studentCode,message:typeof body.message==="string"?body.message:"",messageId:body.messageId,stage:body.stage as "explore"|"revise"|"reflect",...(body.action?{action:body.action as "message"|"increase"|"fade"}:{}),...(typeof body.reason==="string"?{reason:body.reason}:{})});
   res.json(result);
 }));
 router.post("/records/:recordId/submit",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
-  res.json({record:submitLearningRecord(owner,req.params.recordId,studentCodeOf(body.studentCode)),submitted:true});
+  res.json({record:submitLearningRecord(owner,recordIdOf(req),studentCodeOf(body.studentCode)),submitted:true});
 }));
 router.post("/records/:recordId/reopen",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
-  res.json({record:reopenLearningRecord(owner,req.params.recordId,studentCodeOf(body.studentCode))});
+  res.json({record:reopenLearningRecord(owner,recordIdOf(req),studentCodeOf(body.studentCode))});
 }));
 
 router.post("/student/recovery/redeem",wrap(async(req,res)=>{
@@ -137,7 +137,7 @@ router.get("/teacher/records",requireTeacher,wrap(async(req,res)=>{
   res.setHeader("Cache-Control","no-store");res.json(result);
 }));
 router.get("/teacher/records/:recordId",requireTeacher,wrap(async(req,res)=>{
-  const record=getTeacherRecord(req.params.recordId);
+  const record=getTeacherRecord(recordIdOf(req));
   if(!record) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
   res.setHeader("Cache-Control","no-store");res.json({record});
 }));
@@ -147,7 +147,7 @@ router.post("/teacher/recovery-codes",requireTeacher,wrap(async(req,res)=>{
   res.status(201).json(createRecoveryCode(body.learnerId,studentCodeOf(body.studentCode)));
 }));
 router.get("/teacher/records/:recordId/export",requireTeacher,wrap(async(req,res)=>{
-  const record=getTeacherRecord(req.params.recordId);
+  const record=getTeacherRecord(recordIdOf(req));
   if(!record) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
   res.setHeader("Content-Disposition",`attachment; filename="learning-record-${record.id}.json"`);
   res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),record});
