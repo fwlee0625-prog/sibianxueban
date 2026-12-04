@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ArrowRight, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronRight,
-  CircleHelp, Clock3, Download, FileClock, GraduationCap, LayoutDashboard, Loader2,
+  CircleHelp, Clock3, Download, FileClock, GraduationCap, LayoutDashboard, Loader2, Upload,
   LogOut, MessageCircle, PanelRight, RefreshCw, Send, ShieldCheck, Sparkles, UserRound,
 } from "lucide-react";
 import { Badge } from "../components/ui/badge";
@@ -11,7 +11,7 @@ import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import {
   ApiError, confirmContext, createRecord, createRecovery, fetchRecord, fetchRecords,
-  fetchStatus, fetchTeacherRecord, fetchTeacherRecords, LearningRecord, redeemRecovery,
+  fetchStatus, fetchTeacherRecord, fetchTeacherRecords, importTaskCopies, LearningRecord, redeemRecovery,
   reopenRecord, saveInitialAttempt, saveRecord, sendChat, submitRecord, teacherLogin,
   teacherLogout, teacherMe, type TeacherPage,
 } from "../lib/api";
@@ -173,6 +173,17 @@ export default function App() {
     try{const result=await reopenRecord(activeRecord.id,studentCode);updateRecord(result.record);setPageError("");}
     catch(error){setPageError(errorText(error));}
   }
+  async function importFile(file:File){
+    if(!studentCode){setPageError("请先设置学习编号，再导入任务副本。");return;}
+    if(file.size>8*1024*1024){setPageError("导入文件不能超过8MB。");return;}
+    try{
+      const parsed:unknown=JSON.parse(await file.text());
+      if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("JSON文件格式不正确。");
+      const result=await importTaskCopies(studentCode,parsed);
+      await refreshRecords();
+      setPageError(`导入完成：新增 ${result.imported} 条，跳过重复 ${result.skipped} 条。导入记录会以草稿副本保存，原始初答和历史版本不会冒充本机新记录。`);
+    }catch(error){setPageError(errorText(error));}
+  }
   async function restoreLearning(){
     if(!recoveryInput.trim())return;
     try{
@@ -264,6 +275,7 @@ export default function App() {
           {studentCode&&<Badge variant="success">当前编号：{studentCode}</Badge>}
           <div className="border-t pt-3"><label className="text-xs font-medium text-slate-600">换设备？输入教师提供的恢复码</label><div className="mt-2 flex gap-2"><Input value={recoveryInput} onChange={event=>setRecoveryInput(event.target.value)} placeholder="32位恢复码"/><Button variant="outline" size="sm" onClick={()=>void restoreLearning()}>恢复</Button></div></div>
           {studentCode&&<a className="inline-flex items-center gap-2 pt-1 text-xs text-slate-500 hover:text-slate-900" href={`/api/student/export?studentCode=${encodeURIComponent(studentCode)}`}><Download size={14}/>导出我的学习记录</a>}
+          {studentCode&&<label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-500 hover:text-slate-900"><Upload size={14}/>导入 JSON 任务副本<input type="file" accept="application/json,.json" className="hidden" onChange={event=>{const file=event.target.files?.[0];if(file)void importFile(file);event.target.value="";}}/></label>}
         </CardContent></Card>
         <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 text-xs leading-5 text-slate-500"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-slate-400"/>学习过程以匿名编号保存。请勿在任务单中填写真实姓名、电话或家庭住址。</div>
       </aside>
