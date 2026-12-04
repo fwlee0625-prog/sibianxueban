@@ -14,7 +14,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _ne
     res.status(error.status).json({ error: { code: error.code, message: error.message } });
     return;
   }
-  const parserError=error as {status?:unknown;type?:unknown};
+  const parserError=typeof error==="object"&&error!==null?error as {status?:unknown;type?:unknown}:{};
   if(error instanceof SyntaxError&&parserError.status===400){
     res.status(400).json({error:{code:"INVALID_JSON",message:"请求 JSON 格式不正确。"}});
     return;
