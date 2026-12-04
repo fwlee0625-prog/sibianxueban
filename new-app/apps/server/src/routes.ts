@@ -4,7 +4,7 @@ import { submitChat } from "./chat.js";
 import { AppError } from "./errors.js";
 import { validLessonId, validStudentCode } from "./lesson-rules.js";
 import {
-  confirmContext, createLearningRecord, createRecoveryCode, getRecordForStudent, getTeacherRecord,
+  confirmContext, createLearningRecord, createRecoveryCode, getRecordForStudent, getTeacherRecord, importTaskCopies,
   listAccessibleRecords, listTeacherRecords, redeemRecoveryCode, reopenLearningRecord,
   saveDraft, saveInitialAttempt, submitLearningRecord,
 } from "./records.js";
@@ -82,6 +82,13 @@ router.post("/student/recovery/redeem",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),body=bodyOf(req);
   const profile=redeemRecoveryCode(owner,body.code);
   res.json({...profile,...listAccessibleRecords(owner)});
+}));
+router.post("/student/import",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const studentCode=studentCodeOf(body.studentCode);
+  if(body.product!=="sibianxueban"||body.schemaVersion!==1||!Array.isArray(body.records)) throw new AppError(400,"INVALID_IMPORT","导入文件格式或产品版本不正确。");
+  if(Buffer.byteLength(JSON.stringify(body),"utf8")>8*1024*1024) throw new AppError(413,"IMPORT_TOO_LARGE","导入文件不能超过8MB。");
+  res.status(201).json(importTaskCopies(owner,studentCode,body.records));
 }));
 router.get("/student/export",wrap(async(req,res)=>{
   const owner=getVisitorOwner(req,res),studentCode=studentCodeOf(req.query.studentCode);
