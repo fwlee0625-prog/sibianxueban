@@ -1,0 +1,140 @@
+import { Router, type Request, type Response, type RequestHandler } from "express";
+import { getVisitorOwner, isTeacher, loginTeacher, logoutTeacher, originGuard, requireTeacher } from "./auth.js";
+import { submitChat } from "./chat.js";
+import { AppError } from "./errors.js";
+import { validLessonId, validStudentCode } from "./lesson-rules.js";
+import {
+  confirmContext, createLearningRecord, createRecoveryCode, getRecordForStudent, getTeacherRecord,
+  listAccessibleRecords, listTeacherRecords, redeemRecoveryCode, reopenLearningRecord,
+  saveDraft, saveInitialAttempt, submitLearningRecord,
+} from "./records.js";
+
+type AsyncRoute=(req:Request,res:Response)=>Promise<void>;
+const wrap=(handler:AsyncRoute):RequestHandler=>(req,res,next)=>{void handler(req,res).catch(next);};
+const isObject=(value:unknown):value is Record<string,unknown>=>typeof value==="object"&&value!==null&&!Array.isArray(value);
+const bodyOf=(req:Request):Record<string,unknown>=>{
+  if(!isObject(req.body)) throw new AppError(400,"INVALID_BODY","请求内容格式不正确。");
+  return req.body;
+};
+const studentCodeOf=(value:unknown):string=>{
+  if(!validStudentCode(value)) throw new AppError(400,"INVALID_STUDENT_CODE","学习编号格式不正确。");
+  return value;
+};
+const csvCell=(value:unknown)=>`"${String(value??"").replace(/"/g,'""')}"`;
+const router=Router();
+router.use((req,_res,next)=>["POST","PUT","PATCH","DELETE"].includes(req.method)?originGuard(req,_res,next):next());
+
+router.get("/status",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res);
+  res.setHeader("Cache-Control","no-store");
+  res.json({data:{name:"思辨学伴",version:"2.0.0",status:"ok",aiConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:process.env.DEEPSEEK_MODEL??"deepseek-chat",teacherAuthenticated:isTeacher(req),sessionScope:owner.slice(-8)}});
+}));
+
+router.get("/records",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res);
+  res.setHeader("Cache-Control","no-store");
+  res.json({records:listAccessibleRecords(owner).records});
+}));
+router.post("/records",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const record=createLearningRecord(owner,studentCodeOf(body.studentCode),Number(body.lessonId));
+  res.status(201).json({record});
+}));
+router.get("/records/:recordId",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),studentCode=studentCodeOf(req.query.studentCode);
+  res.setHeader("Cache-Control","no-store");
+  res.json({record:getRecordForStudent(owner,studentCode,req.params.recordId)});
+}));
+router.put("/records/:recordId",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const record=saveDraft(owner,req.params.recordId,studentCodeOf(body.studentCode),body.fields);
+  res.json({record,saved:true});
+}));
+router.post("/records/:recordId/initial-attempt",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const record=saveInitialAttempt(owner,req.params.recordId,studentCodeOf(body.studentCode),body.text,body.kind);
+  res.json({record,saved:true});
+}));
+router.post("/records/:recordId/context",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const record=confirmContext(owner,req.params.recordId,studentCodeOf(body.studentCode),body.sourceRecordIds);
+  res.json({record,saved:true});
+}));
+router.post("/records/:recordId/chat",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const studentCode=studentCodeOf(body.studentCode);
+  if(typeof body.messageId!=="string"||typeof body.stage!=="string"||!["explore","revise","reflect"].includes(body.stage)) throw new AppError(400,"INVALID_CHAT","对话参数不正确。");
+  if(body.action!==undefined&&!["message","increase","fade"].includes(String(body.action))) throw new AppError(400,"INVALID_CHAT_ACTION","提示操作不正确。");
+  if(body.reason!==undefined&&(typeof body.reason!=="string"||body.reason.length>1000)) throw new AppError(400,"INVALID_CHAT_REASON","提示说明过长。");
+  const result=await submitChat(owner,req.params.recordId,{studentCode,message:typeof body.message==="string"?body.message:"",messageId:body.messageId,stage:body.stage as "explore"|"revise"|"reflect",...(body.action?{action:body.action as "message"|"increase"|"fade"}:{}),...(typeof body.reason==="string"?{reason:body.reason}:{})});
+  res.json(result);
+}));
+router.post("/records/:recordId/submit",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  res.json({record:submitLearningRecord(owner,req.params.recordId,studentCodeOf(body.studentCode)),submitted:true});
+}));
+router.post("/records/:recordId/reopen",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  res.json({record:reopenLearningRecord(owner,req.params.recordId,studentCodeOf(body.studentCode))});
+}));
+
+router.post("/student/recovery/redeem",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),body=bodyOf(req);
+  const profile=redeemRecoveryCode(owner,body.code);
+  res.json({...profile,...listAccessibleRecords(owner)});
+}));
+router.get("/student/export",wrap(async(req,res)=>{
+  const owner=getVisitorOwner(req,res),studentCode=studentCodeOf(req.query.studentCode);
+  const records=listAccessibleRecords(owner).records.filter(record=>record.studentCode===studentCode);
+  res.setHeader("Content-Disposition",`attachment; filename="sibian-${encodeURIComponent(studentCode)}.json"`);
+  res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),records});
+}));
+
+router.post("/teacher/auth/login",wrap(async(req,res)=>{
+  const body=bodyOf(req);
+  loginTeacher(req,res,body.username,body.password);
+  res.json({ok:true});
+}));
+router.post("/teacher/auth/logout",wrap(async(_req,res)=>{
+  logoutTeacher(res);res.json({ok:true});
+}));
+router.get("/teacher/me",requireTeacher,(_req,res)=>res.json({authenticated:true}));
+router.get("/teacher/records",requireTeacher,wrap(async(req,res)=>{
+  const page=Math.max(1,Math.min(100000,Number(req.query.page)||1));
+  const limit=Math.max(1,Math.min(100,Number(req.query.limit)||20));
+  const lessonId=req.query.lessonId?Number(req.query.lessonId):undefined;
+  if(lessonId!==undefined&&!validLessonId(lessonId)) throw new AppError(400,"INVALID_FILTER","课时筛选不正确。");
+  const status=typeof req.query.status==="string"?req.query.status:undefined;
+  if(status&&status!=="all"&&status!=="draft"&&status!=="submitted") throw new AppError(400,"INVALID_FILTER","状态筛选不正确。");
+  const result=listTeacherRecords({studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined,page,limit});
+  res.setHeader("Cache-Control","no-store");res.json(result);
+}));
+router.get("/teacher/records/:recordId",requireTeacher,wrap(async(req,res)=>{
+  const record=getTeacherRecord(req.params.recordId);
+  if(!record) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
+  res.setHeader("Cache-Control","no-store");res.json({record});
+}));
+router.post("/teacher/recovery-codes",requireTeacher,wrap(async(req,res)=>{
+  const body=bodyOf(req);
+  if(typeof body.learnerId!=="string"||!/^[a-f0-9]{24}$/.test(body.learnerId)) throw new AppError(400,"INVALID_LEARNER","请选择需要恢复的学习者。");
+  res.status(201).json(createRecoveryCode(body.learnerId,studentCodeOf(body.studentCode)));
+}));
+router.get("/teacher/records/:recordId/export",requireTeacher,wrap(async(req,res)=>{
+  const record=getTeacherRecord(req.params.recordId);
+  if(!record) throw new AppError(404,"RECORD_NOT_FOUND","没有找到这条学习记录。");
+  res.setHeader("Content-Disposition",`attachment; filename="learning-record-${record.id}.json"`);
+  res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),record});
+}));
+router.get("/teacher/export",requireTeacher,wrap(async(req,res)=>{
+  const records=listTeacherRecords({page:1,limit:100,studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId:req.query.lessonId?Number(req.query.lessonId):undefined,status:typeof req.query.status==="string"?req.query.status:undefined,query:typeof req.query.q==="string"?req.query.q:undefined});
+  const format=req.query.format==="csv"?"csv":"json";
+  if(format==="csv"){
+    const rows=[["学习编号","课时","课程","状态","提示等级","初答","更新时间"],...records.records.map(record=>[record.studentCode,record.lessonId,record.lessonId,record.status,record.level,record.initialAttempt?.text??"",record.updatedAt])];
+    res.type("text/csv; charset=utf-8").setHeader("Content-Disposition",'attachment; filename="sibian-records.csv"');
+    res.send("\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"));return;
+  }
+  res.setHeader("Content-Disposition",'attachment; filename="sibian-records.json"');
+  res.json({product:"sibianxueban",schemaVersion:1,exportedAt:new Date().toISOString(),...records});
+}));
+
+export default router;
