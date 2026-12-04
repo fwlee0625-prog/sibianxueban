@@ -1,7 +1,8 @@
 import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
-import type { LearningRecord, LessonId, TeacherRecordSummary } from "../records.js";
+import type { LearningRecord, TeacherRecordSummary } from "../records.js";
+import type { LessonId } from "../lesson-rules.js";
 
 type Row={owner_id:string;id:string;student_code:string;lesson_id:number;status:string;payload_json:string;revision:number;created_at:string;updated_at:string};
 function parseRow(row:Row):LearningRecord {
