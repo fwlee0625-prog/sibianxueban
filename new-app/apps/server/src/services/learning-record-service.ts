@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
 import { lessonRules, meaningfulAttempt, type LessonId } from "../lesson-rules.js";
@@ -5,7 +6,7 @@ import { getRecordForStudent, getScopedRecordForStudent, writeRecord } from "../
 import type { LearningContext, LearningRecord } from "../records.js";
 
 const now=()=>new Date().toISOString();
-const id=()=>crypto.randomUUID();
+const id=()=>randomUUID();
 const clone=<T,>(value:T):T=>JSON.parse(JSON.stringify(value)) as T;
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
