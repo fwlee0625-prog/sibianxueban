@@ -1,4 +1,4 @@
-import type { ErrorRequestHandler } from "express";
+import type { ErrorRequestHandler, RequestHandler } from "express";
 
 export class AppError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -6,7 +6,7 @@ export class AppError extends Error {
     this.name = "AppError";
   }
 }
-export const notFound: ErrorRequestHandler = (_req, res) => {
+export const notFound: RequestHandler = (_req, res) => {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "请求的资源不存在。" } });
 };
 export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
