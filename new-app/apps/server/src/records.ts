@@ -185,8 +185,8 @@ export function submitLearningRecord(viewerOwner:string,recordId:string,studentC
   const missing=rule.fields.find(field=>!record.fields[field.key]?.trim());
   if(missing) throw new AppError(400,"REQUIRED_FIELD_MISSING",`请先完成“${missing.label}”。`);
   if(record.lessonId===4) {
-    const first=record.fields.ideaOne.normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
-    const second=record.fields.ideaTwo.normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
+    const first=(record.fields.ideaOne??"").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
+    const second=(record.fields.ideaTwo??"").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
     if(first===second) throw new AppError(400,"POSTER_IDEAS_NOT_DISTINCT","两种海报构想需要有实际区别，请重新完善第二种构想。");
   }
   if(record.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
@@ -214,7 +214,7 @@ export function getRecordForOwner(owner:string,recordId:string) {
   const found=readOwned(owner,recordId);
   return found;
 }
-export function listTeacherRecords(options:{studentCode?:string;lessonId?:number;status?:string;query?:string;page:number;limit:number}) {
+export function listTeacherRecords(options:{studentCode?:string|undefined;lessonId?:number|undefined;status?:string|undefined;query?:string|undefined;page:number;limit:number}) {
   const conditions:string[]=[]; const values:(string|number)[]=[];
   if(options.studentCode){conditions.push("student_code=?");values.push(options.studentCode);}
   if(options.lessonId){conditions.push("lesson_id=?");values.push(options.lessonId);}
