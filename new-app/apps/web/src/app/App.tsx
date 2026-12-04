@@ -20,7 +20,7 @@ const newId = () => globalThis.crypto.randomUUID();
 export default function App() {
   const [view,setView]=useState<View>("home");
   const [aiConfigured,setAiConfigured]=useState(false);
-  const [studentCode,setStudentCode]=useState(()=>{try{return (localStorage.getItem("sibian.studentCode")??"").trim().toUpperCase();}catch{return "";}});
+return localStorage.getItem("sibian.studentCode")??"";
   const [codeInput,setCodeInput]=useState(studentCode);
   const [recoveryInput,setRecoveryInput]=useState("");
   const [records,setRecords]=useState<LearningRecord[]>([]);
@@ -110,10 +110,28 @@ export default function App() {
     setSaveState("idle");setPageError("");setChatText("");setPendingMessageId("");setShowHistory(false);
   }
   async function chooseStudentCode(){
-    const normalized=codeInput.trim().toUpperCase();
-    if(!/^[A-Z0-9_-]{2,20}$/.test(normalized)){
-      setPageError("学习编号请使用2–20位大写字母、数字、下划线或连字符。");return;
+    const raw=codeInput.trim();
+    const normalized=raw.toUpperCase();
+    const isNewCode=/^[A-Z0-9_-]{2,20}$/.test(normalized);
+    const isLegacyCode=/^[a-zA-Z0-9_一-鿿-]{1,24}$/.test(raw);
+    if(!isNewCode&&!isLegacyCode){
+      setPageError("新学习编号请使用2–20位大写字母、数字、下划线或连字符。");return;
     }
+    setPageError("");
+    try{
+      let selectedCode=normalized;
+      let result=await fetchRecords(normalized);
+      if(result.records.length===0&&isLegacyCode&&raw!==normalized){
+        const legacyResult=await fetchRecords(raw);
+        if(legacyResult.records.length>0){selectedCode=raw;result=legacyResult;}
+      }
+      if(!isNewCode&&result.records.length===0){
+        setPageError("未找到该旧版编号对应的学习数据。新建编号请使用2–20位大写字母、数字、下划线或连字符。");return;
+      }
+      setStudentCode(selectedCode);setCodeInput(selectedCode);setRecords(result.records);
+      if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");
+    }catch(error){setPageError(errorText(error));}
+  }
     setStudentCode(normalized);setCodeInput(normalized);setPageError("");
     try{const result=await fetchRecords(normalized);setRecords(result.records);if(result.truncated)setPageError("学习记录超过5000条，已限制显示。");}catch(error){setPageError(errorText(error));}
   }
