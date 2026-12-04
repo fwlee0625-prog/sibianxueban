@@ -41,4 +41,4 @@ pnpm dlx shadcn@latest add dialog tabs table select dropdown-menu
 - 教师端：密码哈希登录、HttpOnly 签名会话、登录限流、服务端分页筛选、只读详情、恢复码和导出。
 - 数据：SQLite Repository、乐观锁、版本化 schema、旧库备份/迁移/隔离报告。
 
-本地安装和 CI 检查完成前，不将当前分支视为最终验收通过。
+当前代码已通过 GitHub Actions 的 TypeScript 检查、23 项测试和生产构建。真实旧库迁移、本机浏览器验收和生产切换仍需单独完成。
