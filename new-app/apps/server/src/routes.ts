@@ -7,7 +7,7 @@ import { AppError } from "./errors.js";
 import { lessonRules, validLessonId, validStudentCode } from "./lesson-rules.js";
 import {
   confirmContext, createLearningRecord, createRecoveryCode, getRecordForStudent, getTeacherRecord, importTaskCopies,
-  listAccessibleRecords, listTeacherRecords, redeemRecoveryCode, reopenLearningRecord,
+  listAccessibleRecords, listTeacherRecordSummaries, listTeacherRecords, redeemRecoveryCode, reopenLearningRecord,
   saveDraft, saveInitialAttempt, submitLearningRecord,
 } from "./records.js";
 
@@ -129,7 +129,7 @@ router.get("/teacher/records",requireTeacher,wrap(async(req,res)=>{
   if(lessonId!==undefined&&!validLessonId(lessonId)) throw new AppError(400,"INVALID_FILTER","课时筛选不正确。");
   const status=typeof req.query.status==="string"?req.query.status:undefined;
   if(status&&status!=="all"&&status!=="draft"&&status!=="submitted") throw new AppError(400,"INVALID_FILTER","状态筛选不正确。");
-  const result=listTeacherRecords({studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined,page,limit});
+  const result=listTeacherRecordSummaries({studentCode:typeof req.query.studentCode==="string"?req.query.studentCode:undefined,lessonId,status:status==="all"?undefined:status,query:typeof req.query.q==="string"?req.query.q:undefined,page,limit});
   res.setHeader("Cache-Control","no-store");res.json(result);
 }));
 router.get("/teacher/records/:recordId",requireTeacher,wrap(async(req,res)=>{
