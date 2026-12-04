@@ -1,46 +1,59 @@
 # 数据库设计与迁移
 
 ## 1. 原则
-SQLite；数据库访问封装在 Repository；所有结构变更使用有序 Migration；写操作使用事务；运行数据与源码分离。保留旧版聚合 JSON 语义，先建立可查询的结构化索引列，不为了范式化破坏历史数据。
+SQLite；数据访问封装在 Repository/领域服务；结构变更使用版本化 Migration；写操作使用事务和乐观锁；运行数据与源码分离。记录主体保留兼容 JSON 载荷，外层索引列负责分页、过滤和访问范围。
 
-## 2. 核心表
-- learners：内部学习者主键、匿名编号、创建时间。
-- visitor_sessions：访客会话 ID 哈希、owner、过期时间、创建时间。
-- learner_bindings：viewer_owner、source_owner、student_code、learner_id、created_at；复合唯一约束。
-- learning_records：id、owner_id、learner_id、student_code、lesson_id、status、payload_json、revision、created_at、updated_at；(owner_id,id) 唯一；按 student_code/lesson_id/status/updated_at 建索引。
-- recovery_codes：id、learner_id、code_hash、expires_at、consumed_at、created_at；code_hash 唯一。
-- chat_usage：scope_key、window_started_at、request_count。
-- schema_migrations：migration_id、applied_at、checksum。
-
-初期可以将 messages/events/revisions/context 放在 learning_records.payload_json 中，以保持旧数据兼容；后续只有在分页、分析或并发需要时才拆表。
+## 2. V2 表结构
+- `schema_migrations`：migration_id、checksum、applied_at。
+- `learning_records`：owner_id、id、student_code、lesson_id、status、payload_json、revision、created_at、updated_at；主键 (owner_id,id)。
+- `learner_bindings`：viewer_owner、student_code、source_owner、updated_at；用于恢复码兑换后关联原学习者。
+- `recovery_codes`：code_hash、source_owner、student_code、expires_at、used_by、created_at；仅保存恢复码哈希。
+- `chat_usage`：owner_id、window_type、window_start、count；保存 AI 互动及教师登录限流计数。
+- 迁移工具额外创建 `migration_quarantine` 与 `legacy_migration_runs`，保存无法解析的原始行及迁移审计。
 
 ## 3. 学习记录载荷
-必须保留：
-- id、studentCode、learnerId、lessonId、status
-- fields、initialAttempt（text/kind/time/provenance）
+保留旧版 JSON 中的全部原字段；重点包括：
+- id、studentCode、learnerId、lessonId、status、fields
+- initialAttempt（text/kind/time/provenance）
 - messages（id/role/content/source/time/replyTo/model/version）
-- level
-- events
-- revisions（fields/status/reason/context/time）
-- context（lessonId/recordId/summary/confirmedAt/sourceUpdatedAt）
+- level、events、revisions、context
 - metadata（appVersion/promptVersion/policyVersion/model）
 - createdAt、updatedAt、submittedAt
 
-## 4. 迁移流程
-1. 进入维护模式，停止写入。
-2. 对 SQLite 执行一致性备份。
-3. 检查旧表及 schema。
-4. 创建新 schema。
-5. 流式读取旧 learning_records，解析 payload。
-6. 校验记录结构；无法解析的原始行进入 quarantine 表/备份，不可静默丢弃。
-7. 迁移 learner_bindings、learner_recovery、chat_usage。
-8. 保留 ID、时间戳和载荷字段原值。
-9. 校验记录数量、学生数量、五课分布、submitted 数、消息数、事件数、版本数和 context 数。
-10. 执行 PRAGMA integrity_check 与 foreign_key_check。
-11. 生成迁移报告。
-12. 失败时回滚并恢复备份。
+消息、事件、版本和上下文不因重新修改而覆盖。导入任务副本会生成新 ID，清空初答、事件、版本及前课快照；导入消息统一标记为 imported，不冒充当前设备的独立初答或新 AI 对话。
 
-迁移必须幂等；schema_migrations 记录版本和校验和；不允许启动时自动执行破坏性迁移。
+## 4. 旧库迁移
+旧版 SQLite 默认位置是仓库根目录 `data/sibian.sqlite`，核心表：
+- learning_records(owner_id,id,student_code,lesson_id,payload,updated_at)
+- learner_bindings(viewer_owner,student_code,source_owner,updated_at)
+- learner_recovery(code_hash,source_owner,student_code,expires_at,used_by,created_at)
+- chat_usage(owner_id,window_type,window_start,count)
 
-## 5. 数据保护
-备份文件采用时间戳命名；不覆盖唯一备份。恢复码迁移时只保留 hash、有效期和消费状态。Cookie/session secret 不迁移为客户端可读内容。任何字段映射不确定时保留原始 payload 并在报告中标记。
+执行步骤：
+1. 在旧项目停止写入，保留旧库原件。
+2. 在 `new-app` 执行 `pnpm setup` 和 `pnpm install`。
+3. 运行 `pnpm migrate:legacy -- --source ../data/sibian.sqlite`。
+4. 工具先通过 SQLite backup 创建一致性备份，再检查旧表字段。
+5. 目标库必须没有学习记录；脚本拒绝自动合并或覆盖已有记录。
+6. 在事务中迁移学习记录、学习者绑定、恢复码哈希及限流计数。
+7. 保留旧记录 ID、owner、学习编号、课时、payload、初答来源、消息、事件、版本和 context；仅补齐运行所需的缺省容器字段。
+8. 无法解析或身份字段不一致的行保存到 `migration_quarantine`，原始 payload 不丢弃。
+9. 运行 PRAGMA integrity_check 与 foreign_key_check，并生成 `<目标数据库>.migration-report.json`。
+10. 检查 imported/quarantined 数量及抽样内容后，再启用新版服务。
+
+迁移命令示例：
+```bash
+cd new-app
+pnpm migrate:legacy -- --source ../data/sibian.sqlite
+# 可选：--target ./data/sibianxueban.sqlite
+```
+
+迁移脚本通过源数据库 SHA-256 指纹防止重复导入。目标库有记录时必须由管理员先备份并明确处理，不提供静默合并选项。迁移失败应保留旧库和生成的备份，修复原因后使用干净目标库重试。
+
+## 5. 运行期数据保护
+- SQLite WAL、busy_timeout、foreign_keys。
+- 写操作按 revision 乐观锁更新，冲突返回 409，不覆盖并发修改。
+- 恢复码 30 分钟有效、一次性消费，消费与 learner_bindings 写入在同一事务。
+- 恢复码只存 SHA-256 哈希；教师密码使用 PBKDF2-SHA256；会话 Cookie 使用 HMAC 签名。
+- API Key、密码、恢复码明文不得写入数据库日志或应用日志。
+- 记录达到消息/事件/版本/载荷上限时显式报错，不静默截断历史。
