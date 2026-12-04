@@ -18,7 +18,7 @@ const records=await import("./records.js");
 const teacherRecords=await import("./services/teacher-record-service.js");
 const recoveryService=await import("./services/learner-recovery-service.js");
 const taskImportService=await import("./services/task-import-service.js");
-const database=testDbState.db as {exec:(sql:string)=>void};
+const database=testDbState.db as {exec:(sql:string)=>void;prepare:(sql:string)=>{get:(...values:unknown[])=>unknown;run:(...values:unknown[])=>unknown}};
 
 beforeEach(()=>{
   database.exec("DELETE FROM learning_records; DELETE FROM learner_bindings; DELETE FROM recovery_codes; DELETE FROM chat_usage;");
@@ -50,6 +50,20 @@ describe("learning record service integration",()=>{
     const submitted=records.submitLearningRecord(owner,record.id,studentCode);
     expect(submitted.status).toBe("submitted");
     expect(submitted.revisions.at(-1)?.reason).toBe("submitted");
+  });
+
+
+  it("allows migrated learners to continue with an existing legacy identifier only",()=>{
+    const owner="visitor:legacy-code",legacyCode="old_student";
+    expectError(()=>records.createLearningRecord(owner,legacyCode,1),"INVALID_STUDENT_CODE");
+    const seed=records.createLearningRecord(owner,"S2026_08",1);
+    const row=database.prepare("SELECT payload_json FROM learning_records WHERE id=?").get(seed.id) as {payload_json:string};
+    const payload=JSON.parse(row.payload_json) as {studentCode:string};
+    payload.studentCode=legacyCode;
+    database.prepare("UPDATE learning_records SET student_code=?,payload_json=? WHERE id=?").run(legacyCode,JSON.stringify(payload),seed.id);
+    const continued=records.createLearningRecord(owner,legacyCode,2);
+    expect(continued.studentCode).toBe(legacyCode);
+    expect(continued.lessonId).toBe(2);
   });
 
   it("prevents one visitor session from reading another visitor's records",()=>{
