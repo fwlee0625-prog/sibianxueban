@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, FileClock, Loader2, PanelRight, Send, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, BrainCircuit, Check, CheckCircle2, CircleHelp, Clock3, FileClock, Loader2, PanelRight, Send, Sparkles, UserRound } from "lucide-react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
@@ -9,6 +9,8 @@ import { lessons, type LessonDefinition } from "../../lib/lessons";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 type Stage = "explore" | "revise" | "reflect";
+const stageNames:Record<Stage,string>={explore:"探究",revise:"修改",reflect:"反思"};
+const stageKeys:Stage[]=["explore","revise","reflect"];
 type Props = {
   activeRecord:LearningRecord; lesson:LessonDefinition; saveState:SaveState;
   initialText:string; setInitialText:Dispatch<SetStateAction<string>>;
@@ -29,7 +31,7 @@ export function LessonWorkspace(props:Props){
   const {activeRecord,lesson,saveState,initialText,setInitialText,initialKind,setInitialKind,confirmInitial,fields,setFields,showHistory,setShowHistory,continueEditing,finishLesson,priorRecords,selectedContextIds,setSelectedContextIds,contextSaving,confirmPreviousContext,aiConfigured,chatStage,setChatStage,chatText,setChatText,sending,sendMessage,fadeReason,setFadeReason,onBack}=props;
   return (<main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><Button variant="ghost" size="icon" onClick={()=>{setView("home");setActiveRecord(null);}} aria-label="返回课程列表"><ArrowLeft size={18}/></Button><div><div className="text-xs text-slate-400">互联网信息检索 / 第 {lesson.id} 课</div><h1 className="mt-1 text-xl font-semibold">{lesson.title}</h1></div></div>
+        <div className="flex items-center gap-3"><Button variant="ghost" size="icon" onClick={onBack} aria-label="返回课程列表"><ArrowLeft size={18}/></Button><div><div className="text-xs text-slate-400">互联网信息检索 / 第 {lesson.id} 课</div><h1 className="mt-1 text-xl font-semibold">{lesson.title}</h1></div></div>
         <div className="flex items-center gap-2 text-xs text-slate-500"><span className="flex items-center gap-1">{saveState==="saving"?<Loader2 size={13} className="animate-spin"/>:saveState==="saved"?<Check size={13} className="text-emerald-600"/>:<Clock3 size={13}/>} {saveState==="saving"?"保存中":saveState==="saved"?"已同步":saveState==="error"?"保存失败":"自动保存已开启"}</span><Badge variant={activeRecord.status==="submitted"?"success":"muted"}>{activeRecord.status==="submitted"?"已提交":"草稿"}</Badge></div>
       </div>
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
@@ -67,7 +69,7 @@ export function LessonWorkspace(props:Props){
               {sending&&<div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 size={14} className="animate-spin"/>学伴正在整理思路…</div>}
             </div>
             <div className="space-y-3 border-t bg-white p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1 rounded-lg bg-slate-100 p-1">{(Object.keys(stageNames) as Array<keyof typeof stageNames>).map(stage=><button key={stage} onClick={()=>setChatStage(stage)} className={`rounded-md px-2.5 py-1 text-xs ${chatStage===stage?"bg-white font-medium text-slate-800 shadow-sm":"text-slate-500"}`}>{stageNames[stage]}</button>)}</div><span className="text-[11px] text-slate-400">当前提示等级 {activeRecord.level}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1 rounded-lg bg-slate-100 p-1">{stageKeys.map(stage=><button key={stage} onClick={()=>setChatStage(stage)} className={`rounded-md px-2.5 py-1 text-xs ${chatStage===stage?"bg-white font-medium text-slate-800 shadow-sm":"text-slate-500"}`}>{stageNames[stage]}</button>)}</div><span className="text-[11px] text-slate-400">当前提示等级 {activeRecord.level}</span></div>
               <Textarea rows={3} disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending} value={chatText} onChange={event=>setChatText(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void sendMessage();}}} placeholder={!activeRecord.initialAttempt?"请先完成独立初答，再开始对话":activeRecord.status==="submitted"?"本课已提交，继续修改后可恢复对话":"写下你的想法或具体遇到的困难…"} />
               <div className="flex items-center justify-between gap-2"><div className="flex gap-2"><Button size="sm" variant="outline" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||activeRecord.level>=3} onClick={()=>void sendMessage("increase")}><Sparkles size={13}/>需要提示</Button><Button size="sm" variant="ghost" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||activeRecord.level===0} onClick={()=>setFadeReason(value=>value?"": " ")}>减少提示</Button></div><Button size="sm" disabled={!aiConfigured||!activeRecord.initialAttempt||activeRecord.status==="submitted"||sending||!chatText.trim()} onClick={()=>void sendMessage()}>{sending?<Loader2 size={14} className="animate-spin"/>:<Send size={14}/>}发送</Button></div>
               {fadeReason!==""&&<div className="space-y-2"><Textarea rows={2} value={fadeReason.trimStart()} onChange={event=>setFadeReason(event.target.value)} placeholder="说明你已经能独立完成哪一步…"/><div className="flex justify-end"><Button size="sm" variant="outline" disabled={sending||!fadeReason.trim()} onClick={()=>void sendMessage("fade")}>确认减少提示</Button></div></div>}
