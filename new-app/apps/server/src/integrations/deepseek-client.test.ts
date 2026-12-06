@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mockEnv=vi.hoisted(()=>({DEEPSEEK_API_KEY:"test-deepseek-key",DEEPSEEK_MODEL:"deepseek-chat"}));
+const mockEnv=vi.hoisted(()=>({DEEPSEEK_MODEL:"deepseek-chat"}));
+const getDeepSeekApiKey = vi.hoisted(() => vi.fn<() => string | undefined>().mockReturnValue("test-deepseek-key"));
 vi.mock("../config/env.js",()=>({env:mockEnv}));
+vi.mock("../services/deepseek-settings-service.js", () => ({ getDeepSeekApiKey }));
 
 import { completeDeepSeekChat } from "./deepseek-client.js";
 
 afterEach(()=>{
   vi.unstubAllGlobals();
-  mockEnv.DEEPSEEK_API_KEY="test-deepseek-key";
+  getDeepSeekApiKey.mockReset().mockReturnValue("test-deepseek-key");
 });
 
 describe("DeepSeek integration",()=>{
@@ -42,7 +44,7 @@ describe("DeepSeek integration",()=>{
   });
 
   it("fails clearly when the server API key is absent",async()=>{
-    mockEnv.DEEPSEEK_API_KEY="";
+    getDeepSeekApiKey.mockReturnValue(undefined);
     const fetchMock=vi.fn<typeof fetch>();
     vi.stubGlobal("fetch",fetchMock);
     await expect(completeDeepSeekChat([{role:"user",content:"hello"}])).rejects.toMatchObject({

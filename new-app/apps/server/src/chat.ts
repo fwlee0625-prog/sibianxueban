@@ -3,12 +3,13 @@ import { completeDeepSeekChat } from "./integrations/deepseek-client.js";
 import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
 import { meaningfulAttempt } from "./lesson-rules.js";
-import { getScopedRecordForStudent, persistChatRecord, type LearningMessage, type LearningRecord } from "./records.js";
-import { buildSystemPrompt } from "./prompt.js";
+import type { ChatRequest as ChatInput, ChatResponse as ChatResult } from "../../../packages/api-contracts/index.js";
+import type { LearningMessage, LearningRecord } from "./records.js";
+import { getScopedRecordForStudent, writeRecord } from "./repositories/learning-record-repository.js";
+import { buildSystemPrompt, promptVersion } from "./prompt.js";
+import { withAutomaticContext } from "./services/learning-record-service.js";
 
-type ChatInput={studentCode:string;message:string;messageId:string;stage:"explore"|"revise"|"reflect";action?:"message"|"increase"|"fade";reason?:string};
-type ChatResult={record:LearningRecord;reply:LearningMessage};
-const pending=new Map<string,Promise<ChatResult>>();
+const pending=new Map<string,{ task: Promise<ChatResult>; signal: AbortSignal | undefined }>();
 const keyFor=(owner:string,recordId:string,messageId:string)=>`${owner}:${recordId}:${messageId}`;
 const attemptKey=(text:string)=>text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 function distinctAttempts(record:LearningRecord) {
@@ -46,14 +47,14 @@ function checkUsage(owner:string) {
   if(result.minute>20) throw new AppError(429,"MINUTE_LIMIT","本分钟互动次数较多，请稍等片刻再继续。");
   if(result.day>300) throw new AppError(429,"DAILY_LIMIT","今日已达到300次互动上限，请明天继续。");
 }
-async function callModel(record:LearningRecord,stage:string):Promise<{content:string;model:string}> {
+async function callModel(record:LearningRecord,stage:string,signal?:AbortSignal):Promise<{content:string;model:string}> {
   const messages=record.messages.filter(m=>(m.role==="user"&&(m.source==="student"||m.source==="control"))||(m.role==="assistant"&&m.source==="ai"))
     .slice(-40).map(m=>({role:m.role,content:m.content}));
   if(!messages.length||messages[messages.length-1]?.role!=="user") throw new AppError(409,"CHAT_HISTORY_INVALID","对话状态不完整，请刷新后重试。");
   if(!record.messages.some(m=>m.role==="user"&&m.source==="student")) messages.unshift({role:"user",content:record.initialAttempt!.text});
-  return completeDeepSeekChat([{role:"system",content:buildSystemPrompt(record,stage)},...messages]);
+  return completeDeepSeekChat([{role:"system",content:buildSystemPrompt(record,stage)},...messages],undefined,signal);
 }
-async function execute(owner:string,recordId:string,input:ChatInput):Promise<ChatResult> {
+async function execute(owner:string,recordId:string,input:ChatInput,signal?:AbortSignal):Promise<ChatResult> {
   const scoped=getScopedRecordForStudent(owner,input.studentCode,recordId);
   let record=scoped.record;
   const existing=record.messages.find(message=>message.id===input.messageId);
@@ -61,43 +62,58 @@ async function execute(owner:string,recordId:string,input:ChatInput):Promise<Cha
   const priorReply=record.messages.find(message=>message.id===replyId);
   if(priorReply) return {record,reply:priorReply};
   if(record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
-  for(const context of record.context){
-    const source=getScopedRecordForStudent(owner,input.studentCode,context.recordId);
-    if(source.record.updatedAt!==context.sourceUpdatedAt) throw new AppError(409,"CONTEXT_STALE","前课成果在确认后发生了变化，请重新选择并确认前课成果。");
-  }
   if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先保存至少8个有效字的独立初答，再与学伴交流。");
   if(existing&&(existing.role!=="user"||existing.content!==(input.action==="increase"?"我需要下一层提示。":input.action==="fade"?`我准备减少提示，自己试试：${input.reason??""}`:input.message))) {
     throw new AppError(409,"MESSAGE_CONFLICT","这条消息已按其他内容保存，请刷新记录后重新发送。");
   }
   const decision=nextLevel(record,input);
+  const refreshed = withAutomaticContext(owner, record);
   let expectedRevision=scoped.revision;
   if(!existing) {
     const stamp=new Date().toISOString();
     const userMessage:LearningMessage={id:input.messageId,role:"user",content:input.action==="increase"?"我需要下一层提示。":input.action==="fade"?`我准备减少提示，自己试试：${input.reason??""}`:input.message,time:stamp,source:input.action==="message"||!input.action?"student":"control",level:record.level};
-    const prepared={...record,messages:[...record.messages,userMessage]};
-    record=persistChatRecord(scoped.owner,prepared,scoped.revision);
+    const prepared={...refreshed,messages:[...record.messages,userMessage]};
+    record=writeRecord(scoped.owner,prepared,scoped.revision);
     expectedRevision+=1;
+  } else if (refreshed !== record) {
+    record = writeRecord(scoped.owner, refreshed, scoped.revision);
+    expectedRevision += 1;
   }
   if(record.messages[record.messages.length-1]?.id!==input.messageId) throw new AppError(409,"CHAT_ORDER_CONFLICT","已有另一条消息正在处理，请等待回复后再继续。");
   checkUsage(record.learnerId);
-  const modelResult=await callModel(record,input.stage);
+  const modelResult=await callModel({...record,level:decision.level},input.stage,signal);
+  signal?.throwIfAborted();
   const latest=getScopedRecordForStudent(owner,input.studentCode,recordId);
   const latestUser=latest.record.messages.find(message=>message.id===input.messageId);
   if(latest.revision!==expectedRevision||!latestUser||latestUser.content!==record.messages.find(message=>message.id===input.messageId)?.content||latest.record.status!=="draft") throw new AppError(409,"RECORD_CHANGED","等待回复期间学习记录发生变化，未写入本次回复。请同步后重试。");
   const stamp=new Date().toISOString();
-  const reply:LearningMessage={id:replyId,replyTo:input.messageId,role:"assistant",content:modelResult.content,time:stamp,source:"ai",level:decision.level,model:modelResult.model,appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0"};
+  const reply:LearningMessage={id:replyId,replyTo:input.messageId,role:"assistant",content:modelResult.content,time:stamp,source:"ai",level:decision.level,model:modelResult.model,appVersion:"2.0.0",promptVersion,policyVersion:"2.0.0"};
   const events=decision.level===latest.record.level?latest.record.events:[...latest.record.events,{id:"server:"+randomUUID(),type:input.action==="increase"?"scaffold_increase":"scaffold_fade",time:stamp,detail:decision.reason,fromLevel:latest.record.level,toLevel:decision.level,attemptCount:distinctAttempts(latest.record)}];
-  const updated={...latest.record,level:decision.level,messages:[...latest.record.messages,reply],events,metadata:{...latest.record.metadata,model:modelResult.model}};
-  const saved=persistChatRecord(latest.owner,updated,latest.revision);
+  const updated={...latest.record,level:decision.level,messages:[...latest.record.messages,reply],events,metadata:{...latest.record.metadata,model:modelResult.model,promptVersion}};
+  const saved=writeRecord(latest.owner,updated,latest.revision);
   return {record:saved,reply};
 }
-export async function submitChat(owner:string,recordId:string,input:ChatInput):Promise<ChatResult> {
+export async function submitChat(owner:string,recordId:string,input:ChatInput,signal?:AbortSignal):Promise<ChatResult> {
   if(!/^[a-zA-Z0-9:_-]{1,120}$/.test(input.messageId)) throw new AppError(400,"INVALID_MESSAGE_ID","消息编号不正确。");
   if(input.action!=="increase"&&input.action!=="fade"&&(!input.message.trim()||input.message.length>8000)) throw new AppError(400,"INVALID_MESSAGE","消息不能为空且不能超过8000字。");
   const key=keyFor(owner,recordId,input.messageId);
-  const running=pending.get(key);
-  if(running) return running;
-  const task=execute(owner,recordId,input);
-  pending.set(key,task);
-  try{return await task;}finally{if(pending.get(key)===task)pending.delete(key);}
+  // A retry can arrive while the previous disconnected request is still unwinding.
+  for (;;) {
+    signal?.throwIfAborted();
+    const running = pending.get(key);
+    if (!running) break;
+    if (!running.signal?.aborted) {
+      try {
+        return await running.task;
+      } catch (error) {
+        if (!running.signal?.aborted) throw error;
+      }
+    } else {
+      await running.task.catch(() => undefined);
+    }
+  }
+  const task=execute(owner,recordId,input,signal);
+  const entry={task,signal};
+  pending.set(key,entry);
+  try{return await task;}finally{if(pending.get(key)===entry) pending.delete(key);}
 }

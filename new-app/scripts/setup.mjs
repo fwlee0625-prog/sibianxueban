@@ -25,7 +25,6 @@ try {
     "APP_ORIGIN=http://localhost:5173",
     "DATABASE_PATH=./data/sibianxueban.sqlite",
     `SESSION_SECRET=${sessionSecret}`,
-    "DEEPSEEK_API_KEY=",
     "DEEPSEEK_MODEL=deepseek-chat",
     `TEACHER_USERNAME=${username}`,
     `TEACHER_PASSWORD_HASH=${hash}`,
@@ -34,7 +33,7 @@ try {
   ];
   writeFileSync(target, lines.join("\n"), { flag: "wx", mode: 0o600 });
   console.log("初始化完成：已创建 new-app/.env（权限 600）。");
-  console.log("如需启用 AI，请在 .env 中填写 DEEPSEEK_API_KEY。");
+  console.log("如需启用 AI，请用教师账号登录，在「系统设置」保存 DeepSeek API Key。");
 } finally {
   terminal.close();
 }

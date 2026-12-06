@@ -1,3 +1,4 @@
+import type { TeacherPage } from "../../../../packages/api-contracts/index.js";
 import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
@@ -24,7 +25,7 @@ export function listTeacherRecords(options:{studentCode?:string|undefined;lesson
   return {records:rows.map(row=>({...parseRow(row),learnerId:learnerIdFor(row.owner_id,row.student_code)})),total,page:options.page,limit:options.limit,totalPages:Math.ceil(total/options.limit)};
 }
 
-export function listTeacherRecordSummaries(options:{studentCode?:string|undefined;lessonId?:number|undefined;status?:string|undefined;query?:string|undefined;page:number;limit:number}) {
+export function listTeacherRecordSummaries(options:{studentCode?:string|undefined;lessonId?:number|undefined;status?:string|undefined;query?:string|undefined;page:number;limit:number}): TeacherPage {
   const conditions:string[]=[]; const values:(string|number)[]=[];
   if(options.studentCode){conditions.push("student_code=?");values.push(options.studentCode);}
   if(options.lessonId){conditions.push("lesson_id=?");values.push(options.lessonId);}

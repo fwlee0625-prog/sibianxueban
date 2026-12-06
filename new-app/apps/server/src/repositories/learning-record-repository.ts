@@ -3,6 +3,7 @@ import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
 import { validAccessibleStudentCode, validLegacyStudentCode, validLessonId, validStudentCode } from "../lesson-rules.js";
+import { promptVersion } from "../prompt.js";
 import type { LearningRecord } from "../records.js";
 import type { LessonId } from "../lesson-rules.js";
 
@@ -34,8 +35,8 @@ export function writeRecord(owner: string, record: LearningRecord, expectedRevis
   if (Buffer.byteLength(payload,"utf8") > maxPayloadBytes || next.messages.length > 250 || next.events.length > 1000 || next.revisions.length > 200) {
     throw new AppError(413,"PROCESS_LIMIT","本条任务的过程记录已达到保存容量，请先导出备份并联系教师。历史没有被截断或删除。");
   }
-  const result = db.prepare("UPDATE learning_records SET payload_json=?,updated_at=?,revision=revision+1 WHERE owner_id=? AND id=? AND revision=?")
-    .run(payload,updatedAt,owner,next.id,expectedRevision);
+  const result = db.prepare("UPDATE learning_records SET payload_json=?,status=?,updated_at=?,revision=revision+1 WHERE owner_id=? AND id=? AND revision=?")
+    .run(payload,next.status,updatedAt,owner,next.id,expectedRevision);
   if (result.changes !== 1) throw new AppError(409,"RECORD_BUSY","记录刚刚发生更新，请刷新后再保存。已有历史保持完整。");
   return next;
 }
@@ -81,7 +82,7 @@ export function createLearningRecord(viewerOwner:string, studentCode:string, les
     id:id(), studentCode, lessonId, fields:{}, messages:[], level:0, status:"draft",
     createdAt:stamp, updatedAt:stamp, version:"1.0.0", learnerId:learnerIdFor(owner,studentCode),
     events:[], revisions:[], context:[],
-    metadata:{appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0"},
+    metadata:{appVersion:"2.0.0",promptVersion,policyVersion:"2.0.0"},
   };
   db.prepare("INSERT INTO learning_records(owner_id,id,student_code,lesson_id,status,payload_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)")
     .run(owner,record.id,studentCode,lessonId,"draft",JSON.stringify(record),stamp,stamp);

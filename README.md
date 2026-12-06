@@ -18,7 +18,7 @@ pnpm install
 pnpm dev
 ```
 
-首次执行 `pnpm setup` 会生成本机 `.env`、随机会话密钥及教师账号密码哈希。请妥善保管教师密码。需要 AI 时，再在 `.env` 中填写 `DEEPSEEK_API_KEY`。
+首次执行 `pnpm setup` 会生成本机 `.env`、随机会话密钥及教师账号密码哈希。请妥善保管教师密码。需要启用 AI 学伴时，用教师账号登录，进入「系统设置」保存 DeepSeek API Key。
 
 Web 默认运行于 `http://localhost:5173`，API 默认运行于 `http://127.0.0.1:8787`。后端状态检查：`/api/status`。
 
@@ -36,8 +36,9 @@ pnpm migrate:legacy -- --source ../data/sibian.sqlite
 - 以 `docs/PRD.md` 为产品验收基线，不擅自扩展成通用课程平台。
 - 所有新版代码只放 `new-app/`。
 - UI 组件库统一使用 shadcn/ui。
+- 学生主页的设计稿、视觉参数和交互说明见 [学生主页设计规范](docs/design/student-home.md)。
 - 迁移旧数据前必须备份，并保留初答来源、对话、事件、版本、上下文和学习者绑定语义。
 - 旧版目录只读；不得直接在归档目录中继续开发。
 
 ## 当前状态
-V2 已实现学生五课学习工作区、初答门槛、任务单自动保存与提交、四级提示、DeepSeek 对话、前课成果快照、教师只读管理、恢复码、JSON 任务副本导入导出及旧 SQLite 迁移工具。Node.js 22 下的 CI 类型检查、23 项测试和生产构建已通过；真实旧库迁移、本机浏览器验收和生产切换仍未完成。详细状态见 `docs/REFACTOR_STATUS.md`。
+V2 已通过本机 lint、类型检查、测试和生产构建。Chrome 已验证五课流程、教师工作台、账号审核与密码重置，以及使用模拟上游的多轮对话。仓库中的旧库副本已完成迁移与备份恢复演练。发布前仍需真实 DeepSeek、课堂设备和生产切换验收。详见 [V2 重构进度](docs/REFACTOR_STATUS.md)。

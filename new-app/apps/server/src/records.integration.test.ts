@@ -16,7 +16,6 @@ process.env.SESSION_SECRET="sibian-test-session-secret-at-least-32-characters";
 
 const records=await import("./records.js");
 const teacherRecords=await import("./services/teacher-record-service.js");
-const recoveryService=await import("./services/learner-recovery-service.js");
 const taskImportService=await import("./services/task-import-service.js");
 const database=testDbState.db as {exec:(sql:string)=>void;prepare:(sql:string)=>{get:(...values:unknown[])=>unknown;run:(...values:unknown[])=>unknown}};
 
@@ -72,21 +71,10 @@ describe("learning record service integration",()=>{
     expect(records.listAccessibleRecords("visitor:owner-b","S2026_02").records).toHaveLength(0);
   });
 
-  it("redeems a recovery code once and binds the new session to the original learner",()=>{
-    const owner="visitor:old-device",studentCode="S2026_03";
-    const record=records.createLearningRecord(owner,studentCode,1);
-    const recovery=recoveryService.createRecoveryCode(record.learnerId,studentCode);
-    const restored=recoveryService.redeemRecoveryCode("visitor:new-device",recovery.code);
-    expect(restored.studentCode).toBe(studentCode);
-    expect(restored.learnerId).toBe(record.learnerId);
-    expect(records.getRecordForStudent("visitor:new-device",studentCode,record.id).id).toBe(record.id);
-    expectError(()=>recoveryService.redeemRecoveryCode("visitor:third-device",recovery.code),"RECOVERY_CODE_EXPIRED");
-  });
-
   it("stores confirmed previous-lesson context as a snapshot",()=>{
     const owner="visitor:context-test",studentCode="S2026_04";
     const previous=records.createLearningRecord(owner,studentCode,1);
-    records.saveDraft(owner,previous.id,studentCode,{
+    const saved=records.saveDraft(owner,previous.id,studentCode,{
       initial:"先明确检索目标",
       revised:"围绕七年级学生查找校园科普内容",
       reason:"限定了主题和读者",
@@ -97,7 +85,7 @@ describe("learning record service integration",()=>{
     expect(confirmed.context).toHaveLength(1);
     expect(confirmed.context[0]?.recordId).toBe(previous.id);
     expect(confirmed.context[0]?.summary).toContain("围绕七年级学生");
-    expect(confirmed.context[0]?.sourceUpdatedAt).toBe(previous.updatedAt);
+    expect(confirmed.context[0]?.sourceUpdatedAt).toBe(saved.updatedAt);
   });
 
   it("returns teacher list summaries without requiring full history in the response",()=>{

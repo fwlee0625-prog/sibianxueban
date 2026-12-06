@@ -16,5 +16,7 @@ const envSchema = z.object({
   TEACHER_USERNAME: z.string().optional(),
   TEACHER_PASSWORD_HASH: z.string().optional(),
   TEACHER_PASSWORD_SALT: z.string().optional(),
+  AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1000).default(10),
+  AUTH_RATE_LIMIT_PER_DAY: z.coerce.number().int().min(1).max(10000).default(120),
 });
 export const env = envSchema.parse(process.env);

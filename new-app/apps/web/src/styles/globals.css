@@ -3,25 +3,218 @@
 @tailwind utilities;
 
 :root {
-  --background: 210 40% 98%;
-  --foreground: 222 47% 11%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --primary: 222 34% 29%;
-  --primary-foreground: 210 40% 98%;
-  --muted: 210 40% 96%;
-  --secondary: 210 40% 96%;
-  --secondary-foreground: 222 47% 11%;
-  --accent: 210 40% 96%;
-  --accent-foreground: 222 47% 11%;
+  --background: 209 45% 97%;
+  --foreground: 218 20% 16%;
+  --card: 211 60% 98%;
+  --card-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: 210 45% 98%;
+  --muted: 213 49% 94%;
+  --muted-foreground: 212 17% 35%;
+  --secondary: 213 47% 92%;
+  --secondary-foreground: var(--foreground);
+  --accent: 212 59% 92%;
+  --accent-foreground: var(--foreground);
   --destructive: 0 72% 51%;
   --destructive-foreground: 210 40% 98%;
-  --muted-foreground: 215 16% 47%;
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
-  --ring: 222 34% 29%;
+  --border: 213 31% 87%;
+  --input: 213 27% 74%;
+  --ring: 213 46% 37%;
   --radius: 0.75rem;
+
+  --app-panel-radius: 24px;
+  --app-glass: hsl(var(--card));
+  --app-glass-light: #f1f7fc;
+  --app-glass-strong: #f7faff;
+  --app-glass-edge: rgb(255 255 255 / 88%);
+  --app-panel-shadow: 0 5px 24px rgb(73 107 141 / 7%);
+  --app-highlight: #d7f68a;
+  --app-highlight-ink: #394520;
+  --app-icon-blue: #e0edfc;
+  --app-icon-blue-ink: #315c8f;
+  --app-icon-green: #e4f3e8;
+  --app-icon-green-ink: #2d6747;
+  --app-icon-violet: #ebe7f9;
+  --app-icon-violet-ink: #62528b;
+
+  /* 学生端顶栏高度：课时页用它把学伴工作区压进一屏，超出部分在面板内部滚动。 */
+  --app-shell-header-h: 88px;
 }
-* { border-color: hsl(var(--border)); }
-body { margin: 0; background: hsl(var(--background)); color: hsl(var(--foreground)); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-button, input, textarea { font: inherit; }
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --app-glass: rgb(255 255 255 / 66%);
+    --app-glass-light: rgb(255 255 255 / 47%);
+    --app-glass-strong: rgb(250 253 255 / 91%);
+  }
+}
+
+@layer base {
+  * { border-color: hsl(var(--border)); }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    isolation: isolate;
+    color: hsl(var(--foreground));
+    background-color: #eaf2f9;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  /* Keep the same continuous backdrop behind every scroll container. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse at 95% 0%, rgb(218 238 212 / 62%), transparent 30%),
+      linear-gradient(142deg, transparent 33%, #f6fbfe 42%, transparent 51%, rgb(250 253 255 / 64%) 67%, transparent 79%),
+      linear-gradient(117deg, #eaf2f9, #d7e6f5 44%, #eaf2fb 74%, #dceaf8);
+  }
+
+  button, input, textarea { font: inherit; }
+
+  :is(a, button, input, textarea, summary):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .app-glass, .app-glass-light, .app-glass-strong {
+    border: 1px solid var(--app-glass-edge);
+    border-radius: var(--app-panel-radius);
+    background: var(--app-glass);
+    box-shadow: var(--app-panel-shadow);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  .app-glass-light { background: var(--app-glass-light); }
+  .app-glass-strong { background: var(--app-glass-strong); }
+
+  .lesson-task-dialog {
+    width: min(720px, calc(100% - 24px));
+    max-height: min(680px, 80dvh);
+  }
+
+  .lesson-task-dialog[open] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+
+  .lesson-task-dialog::backdrop { background: rgb(32 38 48 / 33%); }
+  body:has(.lesson-task-dialog[open]) { overflow: hidden; }
+  body:has(.lesson-task-dialog[open]) .app-notice-layer { display: none; }
+
+  @media (max-width: 639px) {
+    .lesson-task-dialog { max-height: min(640px, 84dvh); }
+  }
+
+  @media (max-height: 480px) {
+    .lesson-task-dialog { max-height: calc(100dvh - 24px); }
+  }
+
+  .ui-scroll-area {
+    --scroll-thumb: hsl(var(--muted-foreground) / 30%);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .ui-scroll-area:is(:hover, :focus-within) {
+    --scroll-thumb: hsl(var(--muted-foreground) / 55%);
+  }
+
+  .ui-scroll-area:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: -2px;
+  }
+
+  .ui-scroll-area::-webkit-scrollbar { width: 8px; }
+  .ui-scroll-area::-webkit-scrollbar-track { margin-block: 6px; }
+  .ui-scroll-area::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--scroll-thumb) padding-box;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .ui-scroll-area { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+  }
+
+  @media (forced-colors: active) {
+    .ui-scroll-area { --scroll-thumb: CanvasText; }
+  }
+
+  .app-inset {
+    border: 1px solid var(--app-glass-edge);
+    border-radius: 14px;
+    background: hsl(var(--muted) / 65%);
+  }
+  .app-icon-tile {
+    background: var(--app-icon-blue);
+    color: var(--app-icon-blue-ink);
+  }
+
+  .app-icon-tile[data-tone="green"] {
+    background: var(--app-icon-green);
+    color: var(--app-icon-green-ink);
+  }
+
+  .app-icon-tile[data-tone="violet"] {
+    background: var(--app-icon-violet);
+    color: var(--app-icon-violet-ink);
+  }
+
+  .app-table-frame {
+    overflow-x: auto;
+    border: 1px solid hsl(var(--border));
+    border-radius: 14px;
+    background: rgb(250 253 255 / 70%);
+  }
+
+  .app-table-frame thead { background: hsl(var(--secondary)); }
+  .app-table-frame tbody tr:nth-child(even) { background: hsl(var(--muted) / 45%); }
+  .app-table-frame tbody tr[data-interactive]:is(:hover, :focus-within),
+  .app-table-frame tbody tr[data-selected="true"] { background: hsl(var(--accent)); }
+}
+
+/* 课时页工作区的尺寸规则放在普通 CSS 里，避免与工具类的输出顺序相互覆盖。
+   桌面宽屏（≥1280px）：学伴面板吸顶固定，面板高度不超过一屏，
+   对话区填满面板剩余空间并在面板内部滚动；页面本身仍可滚动，
+   顶栏与课页头部滚走后，面板停在视口内，与左侧任务栏表现一致。 */
+.lesson-panel { overflow: hidden; }
+.lesson-chat { height: 520px; }
+
+@media (min-width: 1280px) {
+  .lesson-grid {
+    flex: 0 1 auto;
+    /* 始终比面板高出一截，给吸顶留出可移动的余量 */
+    min-height: calc(100dvh + 6rem);
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .lesson-panel-cell {
+    position: sticky;
+    top: 1.5rem;
+    height: auto;
+  }
+
+  .lesson-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    /* 面板不超过一屏：输入区与页脚始终留在视口内 */
+    max-height: calc(100dvh - 5rem);
+  }
+
+  .lesson-chat {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}

@@ -1,4 +1,5 @@
-export type LessonId = 1 | 2 | 3 | 4 | 5;
+import type { LessonId } from "../../../packages/api-contracts/index.js";
+export type { LessonId } from "../../../packages/api-contracts/index.js";
 export type LessonField = { key: string; label: string; required: boolean };
 export type LessonRule = { id: LessonId; title: string; fields: LessonField[] };
 const f = (key: string, label: string): LessonField => ({ key, label, required: true });

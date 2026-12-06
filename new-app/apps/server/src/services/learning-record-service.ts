@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
 import { lessonRules, meaningfulAttempt, type LessonId } from "../lesson-rules.js";
-import { getRecordForStudent, getScopedRecordForStudent, writeRecord } from "../repositories/learning-record-repository.js";
+import { getRecordForStudent, getScopedRecordForStudent, listAccessibleRecords, writeRecord } from "../repositories/learning-record-repository.js";
 import type { LearningContext, LearningRecord } from "../records.js";
 
 const now=()=>new Date().toISOString();
@@ -26,15 +26,21 @@ export function normalizeFields(lessonId:LessonId, fields:unknown, previous:Reco
   }
   return next;
 }
-export function saveDraft(viewerOwner:string, recordId:string, studentCode:string, fields:unknown):LearningRecord {
+export function saveDraft(viewerOwner:string, recordId:string, studentCode:string, fields:unknown, saveVersion = false):LearningRecord {
   const {owner,record,revision}=getWritable(viewerOwner,recordId,studentCode);
   const nextFields=normalizeFields(record.lessonId,fields,record.fields);
-  if(same(nextFields,record.fields)) return record;
+  const latestRevision=record.revisions.at(-1);
+  if(!saveVersion && same(nextFields,record.fields)) return record;
+  if(saveVersion && latestRevision?.reason==="saved" && same(latestRevision.fields,nextFields)
+    && same(latestRevision.context,record.context) && same(nextFields,record.fields)) return record;
   const next=clone(record);
   next.fields=nextFields;
-  const latestRevision=next.revisions[next.revisions.length-1];
+  const stamp=now();
   if(next.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
-  if(!latestRevision || Date.now()-Date.parse(latestRevision.time)>=30_000) next.revisions.push({id:id(),time:now(),fields:clone(nextFields),status:"draft",reason:"edited",context:clone(next.context)});
+  if(saveVersion || !latestRevision || Date.now()-Date.parse(latestRevision.time)>=30_000) {
+    next.revisions.push({id:id(),time:stamp,fields:clone(nextFields),status:"draft",reason:saveVersion?"saved":"edited",context:clone(next.context)});
+  }
+  if(saveVersion) next.events.push({id:"server:"+id(),type:"version_saved",time:stamp,detail:nextFields.reason?.trim().slice(0,300)||"保存当前任务单版本"});
   return writeRecord(owner,next,revision);
 }
 export function saveInitialAttempt(viewerOwner:string,recordId:string,studentCode:string,text:unknown,kind:unknown):LearningRecord {
@@ -47,13 +53,18 @@ export function saveInitialAttempt(viewerOwner:string,recordId:string,studentCod
     throw new AppError(400,"INITIAL_ATTEMPT_REQUIRED","请写出至少8个有效字的初步想法，或具体说明遇到的困难。");
   }
   const next=clone(record), stamp=now();
-  next.initialAttempt={text:text.trim(),kind,time:stamp,provenance:record.messages.some(m=>m.source==="ai")?"legacy":"before_ai"};
+  next.initialAttempt={text:text.trim(),kind,time:stamp,provenance:record.messages.some(m=>m.role==="assistant"&&m.source!=="starter")?"legacy":"before_ai"};
+  next.fields.initial=next.initialAttempt.text;
   next.events.push({id:"server:"+id(),type:"initial_confirmed",time:stamp,detail:next.initialAttempt.provenance==="legacy"?"升级后补记初答，不能作为AI介入前独立作答证据":"首次AI反馈前确认独立初答"});
   return writeRecord(owner,next,revision);
 }
+function primaryOutcome(record: LearningRecord) {
+  return record.fields.revised?.trim() || record.initialAttempt?.text.trim() || record.fields.initial?.trim();
+}
+
 function outcomeSummary(record:LearningRecord):string {
-  const lines=[`第${record.lessonId}课已确认成果`];
-  const main=record.fields.revised?.trim() || record.initialAttempt?.text.trim() || record.fields.initial?.trim();
+  const lines=[`第${record.lessonId}课成果`];
+  const main=primaryOutcome(record);
   if(main) lines.push(`方案或成果：${main.slice(0,1600)}`);
   if(record.lessonId===4) {
     if(record.fields.ideaOne?.trim()) lines.push(`构想一：${record.fields.ideaOne.trim().slice(0,160)}`);
@@ -63,6 +74,42 @@ function outcomeSummary(record:LearningRecord):string {
   if(record.fields.reflection?.trim()) lines.push(`反思：${record.fields.reflection.trim().slice(0,400)}`);
   return lines.join("\n").slice(0,2800);
 }
+
+export function withAutomaticContext(viewerOwner: string, record: LearningRecord): LearningRecord {
+  if (record.lessonId === 1 || record.status === "submitted") return record;
+  const sources = new Map<LessonId, LearningRecord>();
+  for (const source of listAccessibleRecords(viewerOwner, record.studentCode).records) {
+    if (source.learnerId === record.learnerId && source.lessonId < record.lessonId &&
+        !sources.has(source.lessonId) && primaryOutcome(source)) {
+      sources.set(source.lessonId, source);
+    }
+  }
+  const stamp = now();
+  const context = [...sources.values()].sort((a, b) => a.lessonId - b.lessonId).map(source => {
+    const summary = outcomeSummary(source);
+    const existing = record.context.find(item => item.recordId === source.id && item.summary === summary);
+    return existing ?? { lessonId: source.lessonId, recordId: source.id, summary, confirmedAt: stamp, sourceUpdatedAt: source.updatedAt };
+  });
+  if (context.length === record.context.length && context.every((item, index) => item === record.context[index])) return record;
+
+  const previousContext = record.context.filter(item => !context.includes(item));
+  return {
+    ...record,
+    context,
+    events: [...record.events, {
+      id: "server:" + id(), type: "context_synced", time: stamp,
+      detail: context.length ? `自动带入${context.length}份前课成果` : "当前没有可带入的前课成果",
+      ...(previousContext.length ? { previousContext } : {}),
+    }],
+  };
+}
+
+export function syncAutomaticContext(viewerOwner: string, recordId: string, studentCode: string): LearningRecord {
+  const { owner, record, revision } = getScopedRecordForStudent(viewerOwner, studentCode, recordId);
+  const updated = withAutomaticContext(viewerOwner, record);
+  return updated === record ? record : writeRecord(owner, updated, revision);
+}
+
 export function confirmContext(viewerOwner:string,recordId:string,studentCode:string,sourceRecordIds:unknown):LearningRecord {
   const {owner,record,revision}=getWritable(viewerOwner,recordId,studentCode);
   if(!Array.isArray(sourceRecordIds) || sourceRecordIds.length>4) throw new AppError(400,"INVALID_CONTEXT","前课成果选择不正确。");
@@ -74,22 +121,27 @@ export function confirmContext(viewerOwner:string,recordId:string,studentCode:st
     if(previous.learnerId!==learnerId || previous.lessonId>=record.lessonId || contexts.some(x=>x.lessonId===previous.lessonId)) {
       throw new AppError(403,"INVALID_CONTEXT","只能选择同一学习者更早课时的成果，每课最多选择一份。");
     }
-    if(!previous.fields.revised?.trim() && !previous.initialAttempt?.text.trim() && !previous.fields.initial?.trim()) {
+    if(!primaryOutcome(previous)) {
       throw new AppError(409,"CONTEXT_NOT_READY","前课尚无可衔接成果，请先填写并保存前课任务单。");
     }
     contexts.push({lessonId:previous.lessonId,recordId:previous.id,summary:outcomeSummary(previous),confirmedAt:now(),sourceUpdatedAt:previous.updatedAt});
   }
   const next=clone(record);
-  if(same(next.context,contexts)) return record;
+  if(next.context.length===contexts.length && contexts.every((item,index)=>{
+    const existing=next.context[index];
+    return existing?.recordId===item.recordId && existing.sourceUpdatedAt===item.sourceUpdatedAt && existing.summary===item.summary;
+  })) return record;
   next.context=contexts;
-  next.events.push({id:"server:"+id(),type:"context_confirmed",time:now(),detail:contexts.length?`确认${contexts.length}份前课成果`:"取消前课成果衔接"});
+  next.events.push({id:"server:"+id(),type:"context_confirmed",time:now(),detail:contexts.length?`确认${contexts.length}份前课成果`:"取消前课成果衔接",
+    ...(record.context.length ? { previousContext: record.context } : {}),
+  });
   return writeRecord(owner,next,revision);
 }
 export function submitLearningRecord(viewerOwner:string,recordId:string,studentCode:string):LearningRecord {
   const {owner,record,revision}=getWritable(viewerOwner,recordId,studentCode);
   if(!record.initialAttempt || !meaningfulAttempt(record.initialAttempt.text)) throw new AppError(400,"INITIAL_REQUIRED","请先保存独立初答。");
   const rule=lessonRules.find(x=>x.id===record.lessonId)!;
-  const missing=rule.fields.find(field=>!record.fields[field.key]?.trim());
+  const missing=rule.fields.find(field=>field.key!=="initial"&&!record.fields[field.key]?.trim());
   if(missing) throw new AppError(400,"REQUIRED_FIELD_MISSING",`请先完成“${missing.label}”。`);
   if(record.lessonId===4) {
     const first=(record.fields.ideaOne??"").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
@@ -97,7 +149,7 @@ export function submitLearningRecord(viewerOwner:string,recordId:string,studentC
     if(first===second) throw new AppError(400,"POSTER_IDEAS_NOT_DISTINCT","两种海报构想需要有实际区别，请重新完善第二种构想。");
   }
   if(record.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
-  const next=clone(record),stamp=now();
+  const next=withAutomaticContext(viewerOwner, clone(record)),stamp=now();
   next.status="submitted"; next.submittedAt=stamp;
   next.revisions.push({id:id(),time:stamp,fields:clone(next.fields),status:"submitted",reason:"submitted",context:clone(next.context)});
   next.events.push({id:"server:"+id(),type:"submitted",time:stamp,detail:"提交学习任务单"});
@@ -107,12 +159,10 @@ export function reopenLearningRecord(viewerOwner:string,recordId:string,studentC
   const scoped=getScopedRecordForStudent(viewerOwner,studentCode,recordId);
   if(scoped.record.status!=="submitted") return scoped.record;
   if(scoped.record.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
-  const next=clone(scoped.record),stamp=now();
-  next.status="draft"; delete next.submittedAt;
+  const draft=clone(scoped.record);
+  draft.status="draft"; delete draft.submittedAt;
+  const next=withAutomaticContext(viewerOwner,draft),stamp=now();
   next.revisions.push({id:id(),time:stamp,fields:clone(next.fields),status:"draft",reason:"reopened",context:clone(next.context)});
   next.events.push({id:"server:"+id(),type:"reopened",time:stamp,detail:"学生主动选择重新修改"});
   return writeRecord(scoped.owner,next,scoped.revision);
-}
-export function persistChatRecord(owner:string,record:LearningRecord,expectedRevision:number):LearningRecord {
-  return writeRecord(owner,record,expectedRevision);
 }

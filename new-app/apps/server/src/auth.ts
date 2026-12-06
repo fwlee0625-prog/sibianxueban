@@ -1,10 +1,11 @@
-import { createHmac, createHash, randomUUID, pbkdf2Sync, timingSafeEqual } from "node:crypto";
+import { createHmac, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Request, Response, RequestHandler } from "express";
 import { env } from "./config/env.js";
 import { AppError } from "./errors.js";
+import { findAccountById, type AccountRole, type AccountRow } from "./repositories/account-repository.js";
 
 const VISITOR_COOKIE = "sibian_visitor";
-const TEACHER_COOKIE = "sibian_teacher";
+const ACCOUNT_COOKIE = "sibian_account";
 const signature = (value: string) => createHmac("sha256", env.SESSION_SECRET).update(value).digest("hex");
 const safeEqual = (left: string, right: string) => {
   const a = Buffer.from(left), b = Buffer.from(right);
@@ -17,7 +18,7 @@ function cookieValue(req: Request, name: string): string {
   }
   return "";
 }
-function verifyToken(value: string, kind: "visitor" | "teacher"): string | null {
+function verifyToken(value: string, kind: "visitor" | "account"): string | null {
   const [prefix, id, expiresText, mac, extra] = value.split(".");
   if (extra !== undefined || prefix !== kind || !id || !expiresText || !mac) return null;
   if (!/^[a-f0-9-]{36}$/.test(id) || !/^\d{10}$/.test(expiresText)) return null;
@@ -26,13 +27,18 @@ function verifyToken(value: string, kind: "visitor" | "teacher"): string | null 
   if (!safeEqual(mac, signature(`${prefix}.${id}.${expiresText}`))) return null;
   return id;
 }
-function setSignedCookie(res: Response, req: Request, kind: "visitor" | "teacher", id: string, ttl: number) {
+function setSignedCookie(res: Response, req: Request, kind: "visitor" | "account", id: string, ttl: number) {
   const expires = String(Math.floor(Date.now() / 1000) + ttl);
   const payload = `${kind}.${id}.${expires}`;
-  res.cookie(kind === "visitor" ? VISITOR_COOKIE : TEACHER_COOKIE, `${payload}.${signature(payload)}`, {
+  res.cookie(kind === "visitor" ? VISITOR_COOKIE : ACCOUNT_COOKIE, `${payload}.${signature(payload)}`, {
     httpOnly: true, sameSite: "lax", secure: req.secure || env.NODE_ENV === "production", path: "/", maxAge: ttl * 1000,
   });
 }
+function clearCookie(res: Response, name: string) {
+  res.clearCookie(name, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", path: "/" });
+}
+
+/** 旧版匿名访客会话，仅用于兼容旧库迁移来的数据，不再用于新登录。 */
 export function getVisitorOwner(req: Request, res: Response): string {
   const existing = verifyToken(cookieValue(req, VISITOR_COOKIE), "visitor");
   if (existing) return `visitor:${existing}`;
@@ -40,29 +46,68 @@ export function getVisitorOwner(req: Request, res: Response): string {
   setSignedCookie(res, req, "visitor", id, 60 * 60 * 24 * 90);
   return `visitor:${id}`;
 }
+
+export const STUDENT_SESSION_TTL = 60 * 60 * 24 * 30;
+export const TEACHER_SESSION_TTL = 60 * 60 * 8;
+
+export function startAccountSession(req: Request, res: Response, account: AccountRow) {
+  const ttl = account.role === "teacher" ? TEACHER_SESSION_TTL : STUDENT_SESSION_TTL;
+  setSignedCookie(res, req, "account", account.id, ttl);
+}
+
+export function endAccountSession(res: Response) {
+  clearCookie(res, ACCOUNT_COOKIE);
+}
+
+/** 读取当前登录账号；会话失效、账号被驳回或角色不符时返回 null。 */
+export function currentAccount(req: Request): AccountRow | null {
+  const id = verifyToken(cookieValue(req, ACCOUNT_COOKIE), "account");
+  if (!id) return null;
+  const row = findAccountById(id);
+  if (!row || row.status !== "approved") return null;
+  return row;
+}
+
 export function isTeacher(req: Request): boolean {
-  return Boolean(verifyToken(cookieValue(req, TEACHER_COOKIE), "teacher"));
+  return currentAccount(req)?.role === "teacher";
 }
-export const requireTeacher: RequestHandler = (req, _res, next) => {
-  if (!isTeacher(req)) return next(new AppError(401, "TEACHER_AUTH_REQUIRED", "请先登录教师管理。"));
-  next();
-};
-export function loginTeacher(req: Request, res: Response, username: unknown, password: unknown) {
-  if (!env.TEACHER_USERNAME || !env.TEACHER_PASSWORD_HASH || !env.TEACHER_PASSWORD_SALT) {
-    throw new AppError(503, "TEACHER_NOT_CONFIGURED", "教师账号尚未初始化，请先运行 pnpm setup。");
-  }
-  if (typeof username !== "string" || typeof password !== "string" || username.length > 100 || password.length > 200) {
-    throw new AppError(400, "INVALID_CREDENTIALS", "请输入账号和密码。");
-  }
-  const digest = pbkdf2Sync(password, env.TEACHER_PASSWORD_SALT, 210_000, 32, "sha256").toString("hex");
-  if (!safeEqual(username, env.TEACHER_USERNAME) || !safeEqual(digest, env.TEACHER_PASSWORD_HASH)) {
-    throw new AppError(401, "INVALID_CREDENTIALS", "账号或密码不正确。");
-  }
-  setSignedCookie(res, req, "teacher", randomUUID(), 60 * 60 * 8);
+
+function requireRole(role: AccountRole, message: string): RequestHandler {
+  return (req, res, next) => {
+    const account = currentAccount(req);
+    if (!account) return next(new AppError(401, "AUTH_REQUIRED", message));
+    if (account.role !== role) {
+      return next(new AppError(403, "FORBIDDEN_ROLE", role === "teacher" ? "当前账号没有教师管理权限。" : "当前账号没有学生端权限。"));
+    }
+    if (role === "student" && !account.student_code) {
+      return next(new AppError(403, "STUDENT_CODE_MISSING", "账号尚未分配学习编号，请联系教师。"));
+    }
+    res.locals.account = account;
+    next();
+  };
 }
-export function logoutTeacher(res: Response) {
-  res.clearCookie(TEACHER_COOKIE, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", path: "/" });
+
+export const requireStudent = requireRole("student", "请先登录学生账号。");
+export const requireTeacher = requireRole("teacher", "请先登录教师账号。");
+
+/** 学生端数据归属：账号维度的稳定 owner，跨设备登录后仍能读到自己的记录。 */
+export function studentOwner(res: Response): string {
+  const account = res.locals.account as AccountRow | undefined;
+  if (!account) throw new AppError(401, "AUTH_REQUIRED", "请先登录学生账号。");
+  return `account:${account.id}`;
 }
+
+export function studentCode(res: Response): string {
+  const account = res.locals.account as AccountRow | undefined;
+  if (!account?.student_code) throw new AppError(403, "STUDENT_CODE_MISSING", "账号尚未分配学习编号，请联系教师。");
+  return account.student_code;
+}
+
+export function teacherUsername(res: Response): string {
+  const account = res.locals.account as AccountRow | undefined;
+  return account?.username ?? "teacher";
+}
+
 export const originGuard: RequestHandler = (req, _res, next) => {
   const origin = req.get("origin");
   if (origin) {

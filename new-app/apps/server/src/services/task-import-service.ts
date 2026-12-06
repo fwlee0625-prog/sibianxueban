@@ -3,7 +3,10 @@ import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
 import { validLessonId } from "../lesson-rules.js";
-import { normalizeFields, resolveOwner, type LearningMessage, type LearningRecord } from "../records.js";
+import { promptVersion } from "../prompt.js";
+import type { LearningMessage, LearningRecord } from "../records.js";
+import { resolveOwner } from "../repositories/learning-record-repository.js";
+import { normalizeFields } from "./learning-record-service.js";
 
 const id=()=>randomUUID();
 const now=()=>new Date().toISOString();
@@ -41,7 +44,7 @@ export function importTaskCopies(viewerOwner:string,studentCode:string,sourceRec
         id:id(),studentCode,lessonId:source.lessonId,fields,messages,level:0,status:"draft",
         createdAt:stamp,updatedAt:stamp,version:"1.0.0",learnerId:learnerIdFor(owner,studentCode),
         events:[],revisions:[],context:[],
-        metadata:{appVersion:"2.0.0",promptVersion:"2026-12-04.1",policyVersion:"2.0.0",importSourceId:sourceId},
+        metadata:{appVersion:"2.0.0",promptVersion,policyVersion:"2.0.0",importSourceId:sourceId},
       };
       db.prepare("INSERT INTO learning_records(owner_id,id,student_code,lesson_id,status,payload_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,?,?)")
         .run(owner,record.id,studentCode,record.lessonId,"draft",JSON.stringify(record),stamp,stamp);

@@ -41,3 +41,52 @@ CREATE TABLE IF NOT EXISTS chat_usage (
   PRIMARY KEY (owner_id, window_type)
 );
 `;
+
+export const accountsSql = `
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('student','teacher')),
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  student_code TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  reviewed_by TEXT,
+  reject_reason TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_username ON accounts(username);
+CREATE INDEX IF NOT EXISTS idx_accounts_status ON accounts(status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_code ON accounts(student_code) WHERE student_code IS NOT NULL;
+`;
+
+/** 0004：教师重置密码的审计字段；明文密码不落库。 */
+export const passwordResetAuditSql = `
+ALTER TABLE accounts ADD COLUMN password_updated_at TEXT;
+ALTER TABLE accounts ADD COLUMN password_reset_by TEXT;
+`;
+
+export const syncRecordStatusSql = `
+WITH payload_status AS (
+  SELECT owner_id, id,
+    CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.status') END AS status
+  FROM learning_records
+)
+UPDATE learning_records AS record
+SET status = payload_status.status
+FROM payload_status
+WHERE record.owner_id = payload_status.owner_id
+  AND record.id = payload_status.id
+  AND payload_status.status IN ('draft', 'submitted')
+  AND record.status <> payload_status.status;
+`;
+
+export const systemSettingsSql = `
+CREATE TABLE system_settings (
+  name TEXT PRIMARY KEY,
+  encrypted_value BLOB
+);
+`;

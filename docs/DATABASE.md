@@ -6,9 +6,11 @@ SQLite；数据访问封装在 Repository/领域服务；结构变更使用版�
 ## 2. V2 表结构
 - `schema_migrations`：migration_id、checksum、applied_at。
 - `learning_records`：owner_id、id、student_code、lesson_id、status、payload_json、revision、created_at、updated_at；主键 (owner_id,id)。
-- `learner_bindings`：viewer_owner、student_code、source_owner、updated_at；用于恢复码兑换后关联原学习者。
-- `recovery_codes`：code_hash、source_owner、student_code、expires_at、used_by、created_at；仅保存恢复码哈希。
-- `chat_usage`：owner_id、window_type、window_start、count；保存 AI 互动及教师登录限流计数。
+- `learner_bindings`：viewer_owner、student_code、source_owner、updated_at；旧版恢复码兑换留下的学习者关联。账号制下不再产生新绑定，读取逻辑保留以兼容旧库迁移数据。
+- `recovery_codes`：code_hash、source_owner、student_code、expires_at、used_by、created_at；恢复码已下线，表与历史行保留不删，不再签发也不再兑换。
+- `chat_usage`：owner_id、window_type、window_start、count；保存 AI 互动及登录/注册限流计数。
+- `accounts`：id、username（唯一）、display_name、role（student/teacher）、status（pending/approved/rejected）、password_hash、password_salt、student_code（唯一，学生账号的学习编号）、created_at、updated_at、reviewed_at、reviewed_by、reject_reason、password_updated_at、password_reset_by。
+- `system_settings`：name（主键）、encrypted_value。DeepSeek Key 使用 AES-256-GCM 加密，密钥由 `SESSION_SECRET` 派生。配置项不存在时兼容环境变量，空值表示教师已移除密钥。
 - 迁移工具额外创建 `migration_quarantine` 与 `legacy_migration_runs`，保存无法解析的原始行及迁移审计。
 
 ## 3. 学习记录载荷
@@ -35,7 +37,7 @@ SQLite；数据访问封装在 Repository/领域服务；结构变更使用版�
 3. 运行 `pnpm migrate:legacy -- --source ../data/sibian.sqlite`。
 4. 工具先通过 SQLite backup 创建一致性备份，再检查旧表字段。
 5. 目标库必须没有学习记录；脚本拒绝自动合并或覆盖已有记录。
-6. 在事务中迁移学习记录、学习者绑定、恢复码哈希及限流计数。
+6. 在事务中迁移学习记录、学习者绑定、恢复码哈希及限流计数；恢复码哈希仅作历史留存，新版不再签发或兑换。
 7. 保留旧记录 ID、owner、学习编号（包括旧版小写或中文编号）、课时、payload、初答来源、消息、事件、版本和 context；仅补齐运行所需的缺省容器字段。
 8. 新建学习编号统一使用2–20位大写字母、数字、下划线或连字符；迁移来的旧编号保持原样，仅当该编号已有历史记录时允许继续访问和创建后续课时，不允许将旧格式用于新学习者。
 9. 无法解析或身份字段不一致的行保存到 `migration_quarantine`，原始 payload 不丢弃。
@@ -54,7 +56,21 @@ pnpm migrate:legacy -- --source ../data/sibian.sqlite
 ## 5. 运行期数据保护
 - SQLite WAL、busy_timeout、foreign_keys。
 - 写操作按 revision 乐观锁更新，冲突返回 409，不覆盖并发修改。
-- 恢复码 30 分钟有效、一次性消费，消费与 learner_bindings 写入在同一事务。
-- 恢复码只存 SHA-256 哈希；教师密码使用 PBKDF2-SHA256；会话 Cookie 使用 HMAC 签名。
-- API Key、密码、恢复码明文不得写入数据库日志或应用日志。
+- 密码使用 PBKDF2-SHA256；会话 Cookie 使用 HMAC 签名。
+- 教师重置密码后只写哈希与盐，明文仅在接口响应中出现一次，不入库、不写日志；重置时间与操作人写入 `password_updated_at` / `password_reset_by`。
+- API Key、密码明文不得写入数据库日志或应用日志。
 - 记录达到消息/事件/版本/载荷上限时显式报错，不静默截断历史。
+
+## 6. 账号与登录
+- 进入系统必须登录。学生注册后账号状态为 `pending`，教师在后台审核通过（`approved`）后才能登录；驳回需填写原因，驳回账号不能登录。
+- 学生账号的学习编号由登录账号大写生成（如 `zhangsan` → `ZHANGSAN`），账号唯一即编号唯一。
+- 学习记录归属改为账号维度：`owner_id = account:<账号ID>`，换设备用同一账号登录即可读到自己的记录；旧库迁移来的匿名记录保留 `visitor:` 归属，只能由教师在后台查看或另行迁移。
+- 教师可在后台重置学生密码：服务端生成一次性初始密码，只保存 PBKDF2 哈希，并写入 `password_updated_at` 与 `password_reset_by` 供追溯。
+- `.env` 中配置的教师账号在服务启动时同步为 `accounts` 表中已通过审核的教师账号，密码使用 PBKDF2-SHA256（210000 次迭代）。
+- 会话 Cookie 为 HttpOnly、SameSite=Lax 的 HMAC 签名令牌，账号状态每次请求都会重新校验，驳回或停用后立即失效。
+
+## 7. 已有 V2 数据库升级
+
+`0005_system_settings` 仅新增系统设置表。更换 `SESSION_SECRET` 后，教师需要重新保存 DeepSeek Key。
+
+`0004_password_reset_audit` 给 `accounts` 增加 `password_updated_at` 与 `password_reset_by` 两列，不修改任何既有学习记录或账号数据；`0003_accounts` 新增账号表，不修改任何既有学习记录；`0002_sync_record_status` 在服务首次启动时校正学习记录的索引状态，数据来源是任务单 JSON 中已有的提交状态。迁移只修改状态列，保留历史内容、修订号和时间。部署前停止写入并创建 SQLite 一致性备份。需要回滚时，停止新版服务，保留当前数据库以便核对升级后的写入，再用备份启动原版本。旧版本使用 `DEEPSEEK_API_KEY` 读取服务端配置。

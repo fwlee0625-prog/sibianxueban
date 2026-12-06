@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -114,6 +114,46 @@ describe("legacy SQLite migration",()=>{
       expect(backupFiles.some(file=>file.startsWith("v2.sqlite.pre-legacy-migration-"))).toBe(true);
     }finally{
       rmSync(directory,{recursive:true,force:true});
+    }
+  });
+});
+
+describe("V2 record status migration", () => {
+  it("repairs the indexed status of existing records without changing their payload or revision", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sibian-status-"));
+    const path = join(directory, "v2.sqlite");
+    const { schemaSql } = await import("./database/schema.js");
+    const existing = new Database(path);
+    const payload = JSON.stringify({ status: "submitted", messages: [{ id: "preserve-history" }] });
+    existing.exec(schemaSql);
+    existing.exec("CREATE TABLE schema_migrations (migration_id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
+    existing.prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)").run(
+      "0001_initial", createHash("sha256").update(schemaSql).digest("hex"), "old",
+    );
+    existing.prepare("INSERT INTO learning_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      "owner", "record", "STUDENT", 1, "draft", payload, 7, "created", "updated",
+    );
+    existing.close();
+
+    vi.stubEnv("DATABASE_PATH", path);
+    vi.stubEnv("SESSION_SECRET", "migration-test-session-secret-32-characters");
+    const { db, migrate } = await import("./database/client.js");
+    try {
+      migrate();
+      migrate();
+      expect(db.prepare("SELECT status, payload_json, revision, updated_at FROM learning_records").get()).toEqual({
+        status: "submitted", payload_json: payload, revision: 7, updated_at: "updated",
+      });
+      expect(db.prepare("SELECT migration_id FROM schema_migrations ORDER BY migration_id").all()).toEqual([
+        { migration_id: "0001_initial" }, { migration_id: "0002_sync_record_status" },
+        { migration_id: "0003_accounts" }, { migration_id: "0004_password_reset_audit" },
+        { migration_id: "0005_system_settings" },
+      ]);
+      expect(db.prepare("SELECT name, encrypted_value FROM system_settings").all()).toEqual([]);
+    } finally {
+      db.close();
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 });
