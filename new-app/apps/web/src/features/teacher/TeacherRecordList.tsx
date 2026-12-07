@@ -5,7 +5,7 @@ import { Card, CardContent } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import type { TeacherPage } from "../../lib/api";
-import { lessons } from "../../lib/lessons";
+import { archivedLesson, getLessonTitle, lessons } from "../../lib/lessons";
 import { TeacherPageHeader } from "./TeacherPageHeader";
 
 type Props = {
@@ -64,6 +64,7 @@ export function TeacherRecordList({
               <SelectContent>
                 <SelectItem value="all">全部课时</SelectItem>
                 {lessons.map(item => <SelectItem key={item.id} value={String(item.id)}>第{item.id}课</SelectItem>)}
+                <SelectItem value={String(archivedLesson.id)}>旧版第 5 课</SelectItem>
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={onStatusFilterChange}>
@@ -114,7 +115,7 @@ export function TeacherRecordList({
                         {record.studentCode}
                       </button>
                     </td>
-                    <td className="px-3 py-3">{lessons[record.lessonId - 1].title}</td>
+                    <td className="px-3 py-3">{getLessonTitle(record.lessonId)}</td>
                     <td className="px-3 py-3">{record.initialAttempt ? "已确认" : "未确认"}</td>
                     <td className="px-3 py-3 tabular-nums">{record.messageCount}</td>
                     <td className="px-3 py-3">{record.level}/3</td>

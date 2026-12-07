@@ -4,7 +4,6 @@ import {
   ArrowUpFromLine,
   Database,
   Image,
-  Layers,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -12,7 +11,8 @@ import {
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import type { LearningRecord } from "../../lib/api";
-import { lessons, type LessonDefinition } from "../../lib/lessons";
+import { archivedLesson, lessons, type LessonDefinition } from "../../lib/lessons";
+import { ArchivedLessonRecords } from "./ArchivedLessonRecords";
 
 type Props = {
   studentCode: string;
@@ -23,7 +23,7 @@ type Props = {
   importFile: (file: File) => void;
 };
 
-const lessonIcons = [Search, Database, SlidersHorizontal, Image, Layers];
+const lessonIcons = [Search, Database, SlidersHorizontal, Image];
 const exportActions = [
   { label: "导出 JSON", query: "", tone: "blue" },
   { label: "导出 CSV", query: "&format=csv", tone: "green" },
@@ -47,7 +47,7 @@ export function StudentHome({
   const allSubmitted = submittedCount === lessons.length;
   const primaryLabel = allSubmitted
     ? "回看学习成果"
-    : studentRecords.length
+    : lessons.some(lesson => latestByLesson.has(lesson.id))
       ? "继续学习"
       : "开启第一课";
   const exportUrl = `/api/student/export?studentCode=${encodeURIComponent(studentCode)}`;
@@ -139,20 +139,19 @@ export function StudentHome({
                   <span
                     className="app-icon-tile student-lesson-icon"
                     data-tone={
-                      ["blue", "green", "blue", "violet", "green"][index]
+                      ["blue", "green", "blue", "violet"][index]
                     }
                   >
                     <LessonIcon size={20} aria-hidden="true" />
                   </span>
-                  <span className="student-lesson-number">
-                    第 {lesson.id} 课
-                  </span>
                   <span className="student-lesson-details">
+                    <span className="student-lesson-heading">
+                      <span>第 {lesson.id} 课</span>
+                      <span className="student-lesson-dimension">{lesson.dimension}</span>
+                    </span>
                     <strong>{lesson.title}</strong>
                     <span className="student-lesson-meta">
-                      <span>
-                        {lesson.subtitle} · {lesson.dimension}
-                      </span>
+                      <span>{lesson.subtitle}</span>
                       <span>学习成果：{lesson.outcome}</span>
                     </span>
                   </span>
@@ -178,6 +177,7 @@ export function StudentHome({
             );
           })}
         </ol>
+        <ArchivedLessonRecords records={studentRecords.filter(record => record.lessonId === archivedLesson.id)} />
       </section>
 
       <aside

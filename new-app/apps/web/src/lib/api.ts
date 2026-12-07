@@ -1,8 +1,8 @@
 import type {
-  Account, AccountPage, ApiFailure, AuthMeResponse, ChatRequest, ChatResponse, DeepSeekSettings, LearningRecord, PasswordResetResponse, TeacherPage,
+  Account, AccountPage, ApiFailure, AuthMeResponse, ChatRequest, ChatResponse, DeepSeekSettings, LearningRecord, PasswordResetResponse, RegisterRequest, TeacherPage,
 } from "../../../../packages/api-contracts/index.js";
 export type {
-  Account, AccountPage, AccountRole, AccountStatus, ChatRequest, DeepSeekSettings, LearningContext, LearningMessage, LearningRecord,
+  Account, AccountPage, AccountRole, ChatRequest, DeepSeekSettings, LearningContext, LearningMessage, LearningRecord,
   TeacherRecordSummary, TeacherPage,
 } from "../../../../packages/api-contracts/index.js";
 
@@ -25,14 +25,13 @@ const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringif
 export const fetchStatus=()=>api<{data:{aiConfigured:boolean;teacherConfigured:boolean;authenticated:boolean;role:"student"|"teacher"|null;model:string}}>("/status");
 export const fetchAuthMe=()=>api<AuthMeResponse>("/auth/me");
 export const loginAccount=(role:"student"|"teacher",username:string,password:string)=>api<{account:Account}>("/auth/login",json("POST",{role,username,password}));
-export const registerStudent=(username:string,displayName:string,password:string)=>api<{account:Account;pending:boolean}>("/auth/register",json("POST",{username,displayName,password}));
+export const registerStudent=(username:string,password:string)=>api<{account:Account}>("/auth/register",json("POST",{username,password} satisfies RegisterRequest));
 export const logoutAccount=()=>api<{ok:boolean}>("/auth/logout",json("POST",{}));
 export const fetchTeacherAccounts=(params:URLSearchParams)=>api<AccountPage>(`/teacher/accounts?${params.toString()}`);
 const deepSeekSettingsPath = "/teacher/settings/deepseek";
 export const fetchDeepSeekSettings = (signal?: AbortSignal) => api<DeepSeekSettings>(deepSeekSettingsPath, { signal });
 export const saveDeepSeekSettings = (apiKey: string) => api<DeepSeekSettings>(deepSeekSettingsPath, json("PUT", { apiKey }));
 export const removeDeepSeekSettings = () => api<DeepSeekSettings>(deepSeekSettingsPath, { method: "DELETE" });
-export const reviewAccount=(accountId:string,decision:"approve"|"reject",reason?:string)=>api<{account:Account}>(`/teacher/accounts/${encodeURIComponent(accountId)}/review`,json("POST",reason?{decision,reason}:{decision}));
 /** 教师重置学生密码：明文密码只在这一次响应中返回。 */
 export const resetStudentPassword=(accountId:string)=>api<PasswordResetResponse>(`/teacher/accounts/${encodeURIComponent(accountId)}/reset-password`,json("POST",{}));
 export const fetchRecords=(studentCode?:string)=>api<{records:LearningRecord[];truncated:boolean}>(studentCode?`/records?studentCode=${encodeURIComponent(studentCode)}`:"/records");

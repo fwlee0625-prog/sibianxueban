@@ -1,9 +1,8 @@
 import { Router } from "express";
 import { requireTeacher, teacherUsername } from "../auth.js";
 import { AppError } from "../errors.js";
-import { lessonRules, validLessonId } from "../lesson-rules.js";
-import type { AccountStatus } from "../repositories/account-repository.js";
-import { listStudentAccounts, pendingAccountCount, resetStudentPassword, reviewStudentAccount } from "../services/account-service.js";
+import { getLessonRule, validLessonId } from "../lesson-rules.js";
+import { listStudentAccounts, resetStudentPassword } from "../services/account-service.js";
 import { getDeepSeekSettings, removeDeepSeekApiKey, saveDeepSeekApiKey } from "../services/deepseek-settings-service.js";
 import { getTeacherRecord, listTeacherRecordSummaries, listTeacherRecords } from "../services/teacher-record-service.js";
 import { bodyOf, csvCell, recordIdOf, studentCodeOf, wrap } from "./shared.js";
@@ -29,21 +28,10 @@ router.delete("/teacher/settings/deepseek", (_req, res) => {
 });
 
 router.get("/teacher/accounts", wrap(async (req, res) => {
-  const page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
-  const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 20));
-  const status = typeof req.query.status === "string" ? req.query.status : "all";
-  if (status !== "all" && status !== "pending" && status !== "approved" && status !== "rejected") {
-    throw new AppError(400, "INVALID_FILTER", "审核状态筛选不正确。");
-  }
-  const result = listStudentAccounts({ status: status === "all" ? undefined : status as AccountStatus, page, limit });
+  const page = Math.max(1, Math.min(100000, Math.trunc(Number(req.query.page)) || 1));
+  const limit = Math.max(1, Math.min(100, Math.trunc(Number(req.query.limit)) || 20));
   res.setHeader("Cache-Control", "no-store");
-  res.json({ ...result, pendingTotal: pendingAccountCount() });
-}));
-
-router.post("/teacher/accounts/:accountId/review", wrap(async (req, res) => {
-  const body = bodyOf(req);
-  const account = reviewStudentAccount(req.params.accountId, body.decision, teacherUsername(res), body.reason);
-  res.json({ account });
+  res.json(listStudentAccounts({ page, limit }));
 }));
 
 router.post("/teacher/accounts/:accountId/reset-password", wrap(async (req, res) => {
@@ -84,7 +72,7 @@ router.get("/teacher/export", wrap(async (req, res) => {
   if (records.total > 5000) throw new AppError(413, "EXPORT_FILTER_REQUIRED", "筛选结果超过5000条，请缩小筛选范围后导出。");
   const format = req.query.format === "csv" ? "csv" : "json";
   if (format === "csv") {
-    const rows = [["学习编号", "课时", "课程", "状态", "提示等级", "消息数", "版本数", "事件数", "初答", "更新时间"], ...records.records.map(record => [record.studentCode, record.lessonId, lessonRules.find(lesson => lesson.id === record.lessonId)?.title ?? record.lessonId, record.status, record.level, record.messages.length, record.revisions.length, record.events.length, record.initialAttempt?.text ?? "", record.updatedAt])];
+    const rows = [["学习编号", "课时", "课程", "状态", "提示等级", "消息数", "版本数", "事件数", "初答", "更新时间"], ...records.records.map(record => [record.studentCode, record.lessonId, getLessonRule(record.lessonId).title, record.status, record.level, record.messages.length, record.revisions.length, record.events.length, record.initialAttempt?.text ?? "", record.updatedAt])];
     res.type("text/csv; charset=utf-8").setHeader("Content-Disposition", 'attachment; filename="sibian-records.csv"');
     res.send("\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n")); return;
   }

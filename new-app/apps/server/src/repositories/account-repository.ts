@@ -67,14 +67,6 @@ export function findAccountById(id: string): AccountRow | null {
   return row ?? null;
 }
 
-export function usernameTaken(username: string): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM accounts WHERE username = ? LIMIT 1").get(username));
-}
-
-export function studentCodeTaken(studentCode: string): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM accounts WHERE student_code = ? LIMIT 1").get(studentCode));
-}
-
 export function insertAccount(input: {
   username: string;
   displayName: string;
@@ -86,9 +78,10 @@ export function insertAccount(input: {
 }): AccountRow {
   const id = randomUUID();
   const stamp = now();
-  db.prepare(`INSERT INTO accounts(id,username,display_name,role,status,password_hash,password_salt,student_code,created_at,updated_at,reviewed_at,reviewed_by,reject_reason)
-    VALUES(?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL)`)
+  const result = db.prepare(`INSERT INTO accounts(id,username,display_name,role,status,password_hash,password_salt,student_code,created_at,updated_at,reviewed_at,reviewed_by,reject_reason)
+    VALUES(?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL) ON CONFLICT DO NOTHING`)
     .run(id, input.username, input.displayName, input.role, input.status, input.passwordHash, input.passwordSalt, input.studentCode, stamp, stamp);
+  if (!result.changes) throw new AppError(409, "USERNAME_TAKEN", "这个账号已被注册，请核对座位号后再试。");
   const created = findAccountById(id);
   if (!created) throw new AppError(500, "ACCOUNT_CREATE_FAILED", "账号创建失败，请稍后重试。");
   return created;
@@ -102,15 +95,6 @@ export function upsertConfiguredTeacher(username: string, displayName: string, p
     ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,password_hash=excluded.password_hash,
       password_salt=excluded.password_salt,role='teacher',status='approved',updated_at=excluded.updated_at`)
     .run(randomUUID(), username, displayName, passwordHash, passwordSalt, stamp, stamp, stamp);
-}
-
-export function updateAccountReview(id: string, status: AccountStatus, reviewedBy: string, rejectReason: string | null): AccountRow {
-  const result = db.prepare("UPDATE accounts SET status=?,reviewed_at=?,reviewed_by=?,reject_reason=?,updated_at=? WHERE id=? AND role='student'")
-    .run(status, now(), reviewedBy, rejectReason, now(), id);
-  if (result.changes !== 1) throw new AppError(404, "ACCOUNT_NOT_FOUND", "没有找到这个学生账号。");
-  const row = findAccountById(id);
-  if (!row) throw new AppError(404, "ACCOUNT_NOT_FOUND", "没有找到这个学生账号。");
-  return row;
 }
 
 export function updateAccountStudentCode(id: string, studentCode: string): void {
@@ -128,20 +112,17 @@ export function updateAccountPassword(id: string, passwordHash: string, password
   return row;
 }
 
-export function listAccounts(options: { status?: AccountStatus | undefined; page: number; limit: number }): {
+export function listAccounts(options: { page: number; limit: number }): {
   accounts: PublicAccount[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
 } {
-  const conditions = ["role='student'"];
-  const values: string[] = [];
-  if (options.status) { conditions.push("status=?"); values.push(options.status); }
-  const where = `WHERE ${conditions.join(" AND ")}`;
-  const total = (db.prepare(`SELECT COUNT(*) AS total FROM accounts ${where}`).get(...values) as { total: number }).total;
-  const rows = db.prepare(`SELECT * FROM accounts ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
-    .all(...values, options.limit, (options.page - 1) * options.limit) as AccountRow[];
+  const where = "WHERE role='student' AND status='approved'";
+  const total = (db.prepare(`SELECT COUNT(*) AS total FROM accounts ${where}`).get() as { total: number }).total;
+  const rows = db.prepare(`SELECT * FROM accounts ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+    .all(options.limit, (options.page - 1) * options.limit) as AccountRow[];
   return {
     accounts: rows.map(toPublicAccount),
     total,
@@ -149,8 +130,4 @@ export function listAccounts(options: { status?: AccountStatus | undefined; page
     limit: options.limit,
     totalPages: Math.max(1, Math.ceil(total / options.limit)),
   };
-}
-
-export function countPendingAccounts(): number {
-  return (db.prepare("SELECT COUNT(*) AS total FROM accounts WHERE role='student' AND status='pending'").get() as { total: number }).total;
 }

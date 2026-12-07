@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { StudentHome } from "../../features/student/StudentHome";
 import { useStudentSession } from "../providers/student-session-provider";
 
-/** 学生首页：学习进度与五课入口。 */
+/** 学生首页：学习进度与四课入口。 */
 export function StudentHomeRoute() {
   const navigate = useNavigate();
   const session = useStudentSession();

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lessonRules, meaningfulAttempt, validAccessibleStudentCode, validLegacyStudentCode, validLessonId, validStudentCode } from "./lesson-rules.js";
+import { getLessonRule, lessonRules, meaningfulAttempt, validAccessibleStudentCode, validActiveLessonId, validLegacyStudentCode, validLessonId, validStudentCode } from "./lesson-rules.js";
 
 describe("lesson domain rules",()=>{
-  it("contains exactly the fixed five lessons",()=>{
-    expect(lessonRules.map(lesson=>lesson.id)).toEqual([1,2,3,4,5]);
+  it("keeps four active lessons and the archived record definition",()=>{
+    expect(lessonRules.map(lesson=>lesson.id)).toEqual([1,2,3,4]);
+    expect(validActiveLessonId(5)).toBe(false);
+    expect(getLessonRule(5).title).toContain("单元综合实践");
   });
   it("uses a separate two-concept field pair for the poster lesson",()=>{
     const poster=lessonRules.find(lesson=>lesson.id===4)!;

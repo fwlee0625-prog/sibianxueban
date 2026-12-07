@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { fetchTeacherAccounts, fetchTeacherRecord, fetchTeacherRecords, resetStudentPassword, reviewAccount, type AccountPage, type LearningRecord, type TeacherPage } from "../../lib/api";
+import { fetchTeacherAccounts, fetchTeacherRecord, fetchTeacherRecords, resetStudentPassword, type AccountPage, type LearningRecord, type TeacherPage } from "../../lib/api";
 import { useAuth } from "./auth-provider";
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : "操作失败，请稍后重试。";
@@ -29,24 +29,19 @@ type TeacherSessionValue = {
   passwordReset: { username: string; password: string } | null;
   exportQuery: string;
   accounts: AccountPage | null;
-  accountStatusFilter: string;
-  setAccountStatusFilter: Dispatch<SetStateAction<string>>;
   accountBusyId: string;
-  /** 已加载的账号列表对应的筛选值，用于避免各模块重复请求。 */
-  accountsLoadedFilter: string;
   /** 已加载的学习记录列表对应的筛选签名，用于避免各模块重复请求。 */
   recordsLoadedKey: string;
   loadRecords: (page?: number) => Promise<void>;
   openRecord: (id: string) => Promise<void>;
-  loadAccounts: () => Promise<void>;
-  review: (accountId: string, decision: "approve" | "reject", reason?: string) => Promise<void>;
+  loadAccounts: (page?: number) => Promise<void>;
   resetPassword: (accountId: string) => Promise<void>;
   clearPasswordReset: () => void;
 };
 
 const TeacherSessionContext = createContext<TeacherSessionValue | null>(null);
 
-/** 教师端会话：筛选、分页、只读记录详情与学生账号审核。登录态由 AuthProvider 统一管理。 */
+/** 教师端会话：筛选、分页、只读记录详情与学生账号管理。登录态由 AuthProvider 统一管理。 */
 export function TeacherSessionProvider({ children }: { children: ReactNode }) {
   const { account } = useAuth();
   const authenticated = account?.role === "teacher";
@@ -61,9 +56,7 @@ export function TeacherSessionProvider({ children }: { children: ReactNode }) {
   const [compareRevisionB, setCompareRevisionB] = useState("");
   const [passwordReset, setPasswordReset] = useState<{ username: string; password: string } | null>(null);
   const [accounts, setAccounts] = useState<AccountPage | null>(null);
-  const [accountStatusFilter, setAccountStatusFilter] = useState("pending");
   const [accountBusyId, setAccountBusyId] = useState("");
-  const [accountsLoadedFilter, setAccountsLoadedFilter] = useState("");
   const [recordsLoadedKey, setRecordsLoadedKey] = useState("");
 
   const clearError = useCallback(() => { setError(""); }, []);
@@ -95,28 +88,14 @@ export function TeacherSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadAccounts = useCallback(async () => {
-    const params = new URLSearchParams({ page: "1", limit: "50" });
-    if (accountStatusFilter !== "all") params.set("status", accountStatusFilter);
+  const loadAccounts = useCallback(async (pageNumber = 1) => {
+    const params = new URLSearchParams({ page: String(pageNumber), limit: "50" });
     try {
       setAccounts(await fetchTeacherAccounts(params));
-      setAccountsLoadedFilter(accountStatusFilter);
     } catch (loadError) {
       setError(errorText(loadError));
     }
-  }, [accountStatusFilter]);
-
-  const review = useCallback(async (accountId: string, decision: "approve" | "reject", reason?: string) => {
-    setAccountBusyId(accountId);
-    try {
-      await reviewAccount(accountId, decision, reason);
-      await loadAccounts();
-    } catch (reviewError) {
-      setError(errorText(reviewError));
-    } finally {
-      setAccountBusyId("");
-    }
-  }, [loadAccounts]);
+  }, []);
 
   /** 教师重置学生密码：明文密码只在这里取一次，界面关闭后不再保留。 */
   const resetPassword = useCallback(async (accountId: string) => {
@@ -124,13 +103,13 @@ export function TeacherSessionProvider({ children }: { children: ReactNode }) {
     try {
       const result = await resetStudentPassword(accountId);
       setPasswordReset({ username: result.account.username, password: result.password });
-      await loadAccounts();
+      setAccounts(current => current && { ...current, accounts: current.accounts.map(item => item.id === accountId ? result.account : item) });
     } catch (resetError) {
       setError(errorText(resetError));
     } finally {
       setAccountBusyId("");
     }
-  }, [loadAccounts]);
+  }, []);
 
   const clearPasswordReset = useCallback(() => { setPasswordReset(null); }, []);
 
@@ -141,7 +120,6 @@ export function TeacherSessionProvider({ children }: { children: ReactNode }) {
       setPasswordReset(null);
       setAccounts(null);
       setPageNo(1);
-      setAccountsLoadedFilter("");
       setRecordsLoadedKey("");
     }
   }, [authenticated]);
@@ -166,13 +144,13 @@ export function TeacherSessionProvider({ children }: { children: ReactNode }) {
     page, query, setQuery, lessonFilter, setLessonFilter, statusFilter, setStatusFilter, pageNo,
     record, compareRevisionA, setCompareRevisionA, compareRevisionB, setCompareRevisionB,
     revisionA, revisionB, changedRevisionFields, passwordReset, exportQuery,
-    accounts, accountStatusFilter, setAccountStatusFilter, accountBusyId, accountsLoadedFilter, recordsLoadedKey,
-    loadRecords, openRecord, loadAccounts, review, resetPassword, clearPasswordReset,
+    accounts, accountBusyId, recordsLoadedKey,
+    loadRecords, openRecord, loadAccounts, resetPassword, clearPasswordReset,
   }), [
     authenticated, error, clearError, page, query, lessonFilter, statusFilter, pageNo,
     record, compareRevisionA, compareRevisionB, revisionA, revisionB, changedRevisionFields, passwordReset, exportQuery,
-    accounts, accountStatusFilter, accountBusyId, accountsLoadedFilter, recordsLoadedKey,
-    loadRecords, openRecord, loadAccounts, review, resetPassword, clearPasswordReset,
+    accounts, accountBusyId, recordsLoadedKey,
+    loadRecords, openRecord, loadAccounts, resetPassword, clearPasswordReset,
   ]);
 
   return <TeacherSessionContext.Provider value={value}>{children}</TeacherSessionContext.Provider>;

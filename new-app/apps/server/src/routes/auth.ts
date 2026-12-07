@@ -15,12 +15,13 @@ router.get("/auth/me", wrap(async (req, res) => {
   res.json({ account: account ? toPublicAccount(account) : null, teacherConfigured: teacherConfigured() });
 }));
 
-/** 学生注册：立即建号，状态为待审核，需教师通过后才能登录。 */
+/** 学生注册：创建账号并建立登录会话。 */
 router.post("/auth/register", wrap(async (req, res) => {
   checkAuthRateLimit(req, "register");
   const body = bodyOf(req);
-  const account = registerStudent(body.username, body.displayName, body.password);
-  res.status(201).json({ account, pending: true });
+  const account = registerStudent(body.username, body.password);
+  startAccountSession(req, res, account);
+  res.status(201).json({ account: toPublicAccount(account) });
 }));
 
 router.post("/auth/login", wrap(async (req, res) => {

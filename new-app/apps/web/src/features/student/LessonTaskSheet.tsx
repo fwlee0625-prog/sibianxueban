@@ -90,7 +90,7 @@ export function LessonTaskSheet({ lesson, record, fields, setFields, showHistory
             </div>
           );
         })}
-        <p className="text-xs leading-5 text-slate-600">初答原文会保留，后续修改请写在完善方案中。可用资料标题、发布机构和链接说明依据，海报可填写文件名或作品链接。</p>
+        <p className="text-xs leading-5 text-slate-600">你第一次写的内容会保留。把后来想到的内容写在任务单对应的栏里。引用资料时，写清标题、是谁发布的、在哪里能找到。交海报时可以写文件名或作品链接。</p>
         <Button variant="outline" size="sm" aria-expanded={showHistory} onClick={() => setShowHistory(value => !value)}>
           <FileClock size={15} />{showHistory ? "收起修改历史" : "查看修改历史"}（{record.revisions.length} 版）
         </Button>
@@ -98,7 +98,7 @@ export function LessonTaskSheet({ lesson, record, fields, setFields, showHistory
           <div className="app-inset space-y-4 p-4">
             {record.initialAttempt && (
               <section>
-                <h3 className="text-sm font-semibold">{record.initialAttempt.provenance === "legacy" ? "历史补记" : "获得帮助前的独立初答"}</h3>
+                <h3 className="text-sm font-semibold">{record.initialAttempt.provenance === "legacy" ? "历史补记" : "和学伴交流前写下的想法"}</h3>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{record.initialAttempt.text}</p>
               </section>
             )}

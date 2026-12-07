@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { completeDeepSeekChat } from "./integrations/deepseek-client.js";
 import { db } from "./database/client.js";
 import { AppError } from "./errors.js";
-import { meaningfulAttempt } from "./lesson-rules.js";
+import { meaningfulAttempt, requireActiveLesson } from "./lesson-rules.js";
 import type { ChatRequest as ChatInput, ChatResponse as ChatResult } from "../../../packages/api-contracts/index.js";
 import type { LearningMessage, LearningRecord } from "./records.js";
 import { getScopedRecordForStudent, writeRecord } from "./repositories/learning-record-repository.js";
@@ -18,19 +18,19 @@ function distinctAttempts(record:LearningRecord) {
 function nextLevel(record:LearningRecord,input:ChatInput) {
   const action=input.action??"message";
   if(action==="message") return {level:record.level,reason:""};
-  if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先保存独立初答，再申请提示。");
+  if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先写下并保存你自己的想法，再请学伴给提示。");
   if(action==="fade") {
-    if(record.level===0) throw new AppError(409,"ALREADY_INDEPENDENT","当前已经是自主思考，可以直接写下下一步尝试。");
-    if(!meaningfulAttempt(input.reason)) throw new AppError(400,"FADE_REASON_REQUIRED","请具体说明已经能独立完成哪一步，再减少提示。");
+    if(record.level===0) throw new AppError(409,"ALREADY_INDEPENDENT","现在可以先自己试一试，写下你准备做的下一步。");
+    if(!meaningfulAttempt(input.reason)) throw new AppError(400,"FADE_REASON_REQUIRED","请说清你现在能自己做哪一步，再减少提示。");
     return {level:0 as const,reason:input.reason!.trim()};
   }
-  if(record.level>=3) throw new AppError(409,"MAX_SCAFFOLD_LEVEL","已经提供相似示例，请先把方法应用到自己的任务。");
+  if(record.level>=3) throw new AppError(409,"MAX_SCAFFOLD_LEVEL","学伴已经给过例子了。请先用例子里的办法试试自己的任务。");
   if(record.level===0) return {level:1 as const,reason:"学生请求一个启发问题。"};
   const latest=[...record.events].reverse().find(event=>event.type==="scaffold_increase");
   const baseline=latest?.attemptCount;
   const attempts=distinctAttempts(record);
   if(typeof baseline==="number" ? attempts<=baseline : !record.messages.slice((()=>{let last=-1;record.messages.forEach((message,index)=>{if(message.role==="assistant"&&message.source==="ai")last=index;});return last+1;})()).some(m=>m.role==="user"&&m.source==="student"&&meaningfulAttempt(m.content))) {
-    throw new AppError(409,"SCAFFOLD_STEP_REQUIRED","请先写一次新的尝试，或具体说明按上一条提示尝试后仍卡在哪里。");
+    throw new AppError(409,"SCAFFOLD_STEP_REQUIRED","先照着上一条提示试一试。写下你试了什么，或说清你还卡在哪一步。");
   }
   return {level:(record.level+1) as 1|2|3,reason:"学生完成新的尝试后仍请求进一步支持。"};
 }
@@ -57,12 +57,13 @@ async function callModel(record:LearningRecord,stage:string,signal?:AbortSignal)
 async function execute(owner:string,recordId:string,input:ChatInput,signal?:AbortSignal):Promise<ChatResult> {
   const scoped=getScopedRecordForStudent(owner,input.studentCode,recordId);
   let record=scoped.record;
+  requireActiveLesson(record.lessonId);
   const existing=record.messages.find(message=>message.id===input.messageId);
   const replyId=`reply:${createHash("sha256").update(record.id+":"+input.messageId).digest("hex").slice(0,48)}`;
   const priorReply=record.messages.find(message=>message.id===replyId);
   if(priorReply) return {record,reply:priorReply};
   if(record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
-  if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先保存至少8个有效字的独立初答，再与学伴交流。");
+  if(!record.initialAttempt||!meaningfulAttempt(record.initialAttempt.text)) throw new AppError(409,"INITIAL_REQUIRED","请先用至少 8 个字写清自己的想法或卡住的地方，保存后再和学伴聊。");
   if(existing&&(existing.role!=="user"||existing.content!==(input.action==="increase"?"我需要下一层提示。":input.action==="fade"?`我准备减少提示，自己试试：${input.reason??""}`:input.message))) {
     throw new AppError(409,"MESSAGE_CONFLICT","这条消息已按其他内容保存，请刷新记录后重新发送。");
   }

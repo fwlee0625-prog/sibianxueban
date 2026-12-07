@@ -8,7 +8,7 @@ const submitted: StepRecord = { status: "submitted", initialAttempt: { text: "�
 describe("student lesson steps", () => {
   it("keeps the three fixed steps in order", () => {
     expect(lessonSteps.map(step => step.id)).toEqual([1, 2, 3]);
-    expect(lessonSteps.map(step => step.label)).toEqual(["写下独立初答", "交流并完善想法", "提交任务单"]);
+    expect(lessonSteps.map(step => step.label)).toEqual(["先写自己的想法", "和学伴聊一聊", "提交任务单"]);
   });
 
   it("opens a fresh lesson on the first step", () => {

@@ -17,7 +17,8 @@ export function TeacherOverviewRoute() {
     if (requested.current) return;
     requested.current = true;
     void teacher.loadRecords(1);
-  }, [teacher.authenticated, teacher.loadRecords]);
+    void teacher.loadAccounts();
+  }, [teacher.authenticated, teacher.loadAccounts, teacher.loadRecords]);
 
   const filterSummary = teacher.lessonFilter === "all" && teacher.statusFilter === "all" && !teacher.query.trim()
     ? "全部记录"

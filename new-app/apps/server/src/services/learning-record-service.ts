@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
-import { lessonRules, meaningfulAttempt, type LessonId } from "../lesson-rules.js";
+import { getLessonRule, meaningfulAttempt, requireActiveLesson, type LessonId } from "../lesson-rules.js";
 import { getRecordForStudent, getScopedRecordForStudent, listAccessibleRecords, writeRecord } from "../repositories/learning-record-repository.js";
 import type { LearningContext, LearningRecord } from "../records.js";
 
@@ -12,13 +12,14 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 
 function getWritable(viewerOwner:string, recordId:string, studentCode:string) {
   const scoped=getScopedRecordForStudent(viewerOwner,studentCode,recordId);
+  requireActiveLesson(scoped.record.lessonId);
   if(scoped.record.status==="submitted") throw new AppError(409,"RECORD_SUBMITTED","本课已经提交，请先选择继续修改。");
   return {owner:scoped.owner,record:scoped.record,revision:scoped.revision};
 }
 export function normalizeFields(lessonId:LessonId, fields:unknown, previous:Record<string,string>) {
   if(!fields || typeof fields!=="object" || Array.isArray(fields)) throw new AppError(400,"INVALID_FIELDS","任务单内容格式不正确。");
   const input=fields as Record<string,unknown>;
-  const allowed=new Set(lessonRules.find(x=>x.id===lessonId)!.fields.map(x=>x.key));
+  const allowed=new Set(getLessonRule(lessonId).fields.map(x=>x.key));
   const next={...previous};
   for(const [key,value] of Object.entries(input)) {
     if(!allowed.has(key) || typeof value!=="string" || value.length>12_000) throw new AppError(400,"INVALID_FIELDS","任务单字段不正确或内容过长。");
@@ -50,7 +51,7 @@ export function saveInitialAttempt(viewerOwner:string,recordId:string,studentCod
     throw new AppError(409,"INITIAL_IMMUTABLE","独立初答已经确认，不能覆盖。可以在任务单中继续完善你的想法。");
   }
   if(typeof text!=="string" || text.length>12_000 || !meaningfulAttempt(text) || (kind!=="answer" && kind!=="difficulty")) {
-    throw new AppError(400,"INITIAL_ATTEMPT_REQUIRED","请写出至少8个有效字的初步想法，或具体说明遇到的困难。");
+    throw new AppError(400,"INITIAL_ATTEMPT_REQUIRED","请用至少 8 个字写清你的想法、试过什么，或卡在哪一步。");
   }
   const next=clone(record), stamp=now();
   next.initialAttempt={text:text.trim(),kind,time:stamp,provenance:record.messages.some(m=>m.role==="assistant"&&m.source!=="starter")?"legacy":"before_ai"};
@@ -106,13 +107,14 @@ export function withAutomaticContext(viewerOwner: string, record: LearningRecord
 
 export function syncAutomaticContext(viewerOwner: string, recordId: string, studentCode: string): LearningRecord {
   const { owner, record, revision } = getScopedRecordForStudent(viewerOwner, studentCode, recordId);
+  requireActiveLesson(record.lessonId);
   const updated = withAutomaticContext(viewerOwner, record);
   return updated === record ? record : writeRecord(owner, updated, revision);
 }
 
 export function confirmContext(viewerOwner:string,recordId:string,studentCode:string,sourceRecordIds:unknown):LearningRecord {
   const {owner,record,revision}=getWritable(viewerOwner,recordId,studentCode);
-  if(!Array.isArray(sourceRecordIds) || sourceRecordIds.length>4) throw new AppError(400,"INVALID_CONTEXT","前课成果选择不正确。");
+  if(!Array.isArray(sourceRecordIds) || sourceRecordIds.length>3) throw new AppError(400,"INVALID_CONTEXT","前课成果选择不正确。");
   const contexts:LearningContext[]=[];
   const learnerId=learnerIdFor(owner,studentCode);
   for(const sourceId of sourceRecordIds) {
@@ -139,14 +141,14 @@ export function confirmContext(viewerOwner:string,recordId:string,studentCode:st
 }
 export function submitLearningRecord(viewerOwner:string,recordId:string,studentCode:string):LearningRecord {
   const {owner,record,revision}=getWritable(viewerOwner,recordId,studentCode);
-  if(!record.initialAttempt || !meaningfulAttempt(record.initialAttempt.text)) throw new AppError(400,"INITIAL_REQUIRED","请先保存独立初答。");
-  const rule=lessonRules.find(x=>x.id===record.lessonId)!;
+  if(!record.initialAttempt || !meaningfulAttempt(record.initialAttempt.text)) throw new AppError(400,"INITIAL_REQUIRED","请先写下并保存你自己的想法。");
+  const rule=getLessonRule(record.lessonId);
   const missing=rule.fields.find(field=>field.key!=="initial"&&!record.fields[field.key]?.trim());
   if(missing) throw new AppError(400,"REQUIRED_FIELD_MISSING",`请先完成“${missing.label}”。`);
   if(record.lessonId===4) {
     const first=(record.fields.ideaOne??"").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
     const second=(record.fields.ideaTwo??"").normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
-    if(first===second) throw new AppError(400,"POSTER_IDEAS_NOT_DISTINCT","两种海报构想需要有实际区别，请重新完善第二种构想。");
+    if(first===second) throw new AppError(400,"POSTER_IDEAS_NOT_DISTINCT","请写清第二种海报做法和第一种哪里不一样。");
   }
   if(record.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
   const next=withAutomaticContext(viewerOwner, clone(record)),stamp=now();
@@ -157,6 +159,7 @@ export function submitLearningRecord(viewerOwner:string,recordId:string,studentC
 }
 export function reopenLearningRecord(viewerOwner:string,recordId:string,studentCode:string):LearningRecord {
   const scoped=getScopedRecordForStudent(viewerOwner,studentCode,recordId);
+  requireActiveLesson(scoped.record.lessonId);
   if(scoped.record.status!=="submitted") return scoped.record;
   if(scoped.record.revisions.length>=200) throw new AppError(413,"REVISION_LIMIT","历史版本已达到保存上限，请导出并联系教师。");
   const draft=clone(scoped.record);

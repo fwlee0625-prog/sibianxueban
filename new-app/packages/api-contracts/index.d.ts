@@ -1,4 +1,5 @@
-export type LessonId = 1 | 2 | 3 | 4 | 5;
+export type ActiveLessonId = 1 | 2 | 3 | 4;
+export type LessonId = ActiveLessonId | 5;
 
 export type MessageRole = "user" | "assistant";
 export type MessageSource = "student" | "control" | "ai" | "starter" | "imported";
@@ -50,16 +51,14 @@ export type Account = {
 };
 export type AuthMeResponse = { account: Account | null; teacherConfigured: boolean };
 export type LoginRequest = { role: AccountRole; username: string; password: string };
-export type RegisterRequest = { username: string; displayName: string; password: string };
+export type RegisterRequest = { username: string; password: string };
 export type AccountPage = {
   accounts: Account[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
-  pendingTotal: number;
 };
-export type AccountReviewRequest = { decision: "approve" | "reject"; reason?: string };
 
 export type StudentRequest = { studentCode: string };
 export type ChatRequest = StudentRequest & {

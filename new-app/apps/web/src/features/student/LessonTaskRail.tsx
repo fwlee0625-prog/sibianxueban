@@ -10,11 +10,11 @@ export function LessonTaskRail({ lesson }: { lesson: LessonDefinition }) {
         <h2 className="mt-2 text-sm font-medium leading-6 text-slate-700">{lesson.task}</h2>
         <details className="group mt-4 border-t border-border pt-3">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
-            <span>查看成果要求与知识提示</span>
+            <span>要交什么？可以怎么做？</span>
             <ChevronDown size={15} aria-hidden="true" className="ml-auto shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
           </summary>
           <p className="mt-3 text-xs leading-6 text-slate-500">{lesson.overview}</p>
-          <h3 className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-slate-700"><Flag size={14} />你要留下的成果</h3>
+          <h3 className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-slate-700"><Flag size={14} />要交什么</h3>
           <ul className="mt-2 space-y-1.5">
             {lesson.deliverables.map((item, index) => (
               <li key={item} className="flex gap-2 text-xs leading-5 text-slate-600">

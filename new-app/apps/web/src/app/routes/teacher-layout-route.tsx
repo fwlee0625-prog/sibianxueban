@@ -1,41 +1,25 @@
-import { useEffect, useRef } from "react";
-import { ClipboardList, LayoutDashboard, Settings, UserCheck } from "lucide-react";
+import { ClipboardList, LayoutDashboard, Settings, Users } from "lucide-react";
 import { Outlet, useLocation } from "react-router-dom";
 import { TeacherShell, type TeacherMenuItem } from "../../features/teacher/TeacherShell";
 import { useAuth } from "../providers/auth-provider";
-import { useTeacherSession } from "../providers/teacher-session-provider";
 
 /**
  * 教师端布局：左侧功能菜单 + 右侧内容区。
- * 菜单项与激活状态按当前 URL 判定，角标取待审核账号数量。
+ * 菜单项与激活状态按当前 URL 判定。
  */
 export function TeacherLayoutRoute() {
   const location = useLocation();
   const { account, logout } = useAuth();
-  const teacher = useTeacherSession();
   const path = location.pathname;
-  const accountsRequested = useRef(false);
-
-  // 首次进入教师端时拉取一次账号列表，供左侧菜单的待审核角标使用。
-  useEffect(() => {
-    if (!teacher.authenticated) {
-      accountsRequested.current = false;
-      return;
-    }
-    if (accountsRequested.current) return;
-    accountsRequested.current = true;
-    void teacher.loadAccounts();
-  }, [teacher.authenticated, teacher.loadAccounts]);
 
   const items: TeacherMenuItem[] = [
-    { to: "/teacher", label: "工作台", hint: "待办与学习概况", icon: LayoutDashboard, active: path === "/teacher" },
+    { to: "/teacher", label: "工作台", hint: "账号与学习概况", icon: LayoutDashboard, active: path === "/teacher" },
     {
       to: "/teacher/accounts",
-      label: "账号审核",
-      hint: "学生注册申请处理",
-      icon: UserCheck,
+      label: "账号管理",
+      hint: "查看学生账号与重置密码",
+      icon: Users,
       active: path.startsWith("/teacher/accounts"),
-      badge: teacher.accounts?.pendingTotal ?? 0,
     },
     {
       to: "/teacher/records",

@@ -10,10 +10,10 @@ import type { ChatRequest, LearningMessage, LearningRecord } from "../../lib/api
 import type { LessonDefinition } from "../../lib/lessons";
 
 type ChatStage = ChatRequest["stage"];
-const stageNames: Record<ChatStage, string> = { explore: "探究", revise: "修改", reflect: "反思" };
+const stageNames: Record<ChatStage, string> = { explore: "想一想", revise: "改一改", reflect: "回头看看" };
 const stageKeys: ChatStage[] = ["explore", "revise", "reflect"];
-/** 分层提示名称，与 PRD 4.6 的四级提示一致。 */
-const levelNames = ["自主思考", "启发提问", "关键线索", "相似示例"];
+/** 按提示级别显示学生易懂的名称。 */
+const levelNames = ["自己先想", "问个问题", "给点线索", "看个例子"];
 function messageLabel(message: LearningMessage) {
   if (message.source === "control") return "学习操作";
   if (message.source === "starter") return "思辨学伴 · 任务开场";
@@ -74,11 +74,11 @@ export function LessonCompanion(props: Props) {
             <span className="block text-xs text-muted-foreground">{aiConfigured ? "准备好陪你想一想" : "课程任务已就绪"}</span>
           </span>
         </div>
-        <Badge variant="outline">{levelNames[record.level] ?? "自主思考"}</Badge>
+        <Badge variant="outline">{levelNames[record.level] ?? "自己先想"}</Badge>
       </div>
       {!aiConfigured && (
         <div className="shrink-0 border-b bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
-          AI 服务尚未配置。你仍可以完成任务单，配置 DeepSeek Key 后即可启用对话。
+          学伴暂时不能聊天。你可以先做任务单，请老师开启对话。
         </div>
       )}
       <ScrollArea ref={scroll} role="region" aria-label="学伴对话区" className="lesson-chat space-y-4 bg-muted/40 p-4">
@@ -86,14 +86,14 @@ export function LessonCompanion(props: Props) {
           ? <details className="app-inset group p-4">
               <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-slate-700">
                 <Lock size={15} className="text-emerald-700" />
-                {record.initialAttempt?.provenance === "legacy" ? "已保留历史补记" : "已保留独立初答"}
+                {record.initialAttempt?.provenance === "legacy" ? "已保留历史补记" : "已保存第一次的想法"}
                 <span className="text-xs font-normal text-muted-foreground">{record.initialAttempt ? new Date(record.initialAttempt.time).toLocaleString() : ""}</span>
               </summary>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{record.initialAttempt?.text}</p>
               <p className="mt-2 text-xs text-muted-foreground">
                 {record.initialAttempt?.provenance === "legacy"
-                  ? "旧记录已有学伴回复，本次补记不计作获得帮助前的独立表现。"
-                  : "这份原文会保留。后续修改请写入任务单中的完善方案。"}
+                  ? "这段话是在已有学伴回复后补写的。"
+                  : "第一次写的内容会保留。后来想到的内容可以写进任务单。"}
               </p>
             </details>
           : <section className="app-inset p-4">
@@ -101,7 +101,7 @@ export function LessonCompanion(props: Props) {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg app-icon-tile"><ClipboardList size={16} /></span>
                 <div>
                   <strong className="block text-sm text-foreground">{historical ? "补记这次的初步想法" : "先留下自己的第一步"}</strong>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{historical ? "这份旧记录还没有初答快照，补记后可继续学习。" : "独立尝试，再与学伴交流。还没有思路也可以具体说明卡在哪里。"}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{historical ? "这份旧记录里还没有你第一次写的想法。补写后就能继续。" : "先自己试一试，再和学伴聊。想不出来时，可以写清楚卡在哪一步。"}</p>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap gap-4">
@@ -117,19 +117,19 @@ export function LessonCompanion(props: Props) {
               <Textarea
                 rows={4}
                 className="mt-3"
-                aria-label="独立初答或具体困难"
+                aria-label="我的初步想法或遇到的困难"
                 disabled={busy || submitted}
                 maxLength={5000}
                 value={initialText}
                 onChange={event => setInitialText(event.target.value)}
                 placeholder={initialKind === "answer"
                   ? lesson.fields[0].placeholder
-                  : "我已经尝试了什么？具体卡在哪一步？请不要只写“不会”。"}
+                  : "我试过……，做到……这一步时卡住了，因为……"}
               />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">至少写清一项尝试或具体困难，保存后保留原文。</span>
+                <span className="text-xs text-muted-foreground">写清你试过什么，或卡在哪一步。保存后，原文会保留。</span>
                 <Button size="sm" onClick={confirmInitial} disabled={busy || submitted || !initialText.trim()}>
-                  <Check size={14} />保存初答，开始交流
+                  <Check size={14} />保存我的想法
                 </Button>
               </div>
             </section>}
@@ -161,7 +161,7 @@ export function LessonCompanion(props: Props) {
               <button key={stage} type="button" disabled={!canWrite} aria-pressed={chatStage === stage} onClick={() => setChatStage(stage)} className={`rounded-full px-2.5 py-1.5 text-xs ${chatStage === stage ? "bg-primary font-medium text-primary-foreground shadow-sm" : "text-slate-500"}`}>{stageNames[stage]}</button>
             ))}
           </div>
-          <span className="text-[11px] text-muted-foreground">当前提示等级 {record.level}</span>
+          <span className="text-[11px] text-muted-foreground">提示级别 {record.level}</span>
         </div>
         <Textarea
           rows={3}
@@ -177,7 +177,7 @@ export function LessonCompanion(props: Props) {
             }
           }}
           placeholder={!hasInitial
-            ? "请先在上方写下并保存独立初答或具体困难。"
+            ? "先在上面写下并保存你的想法，或说清卡在哪里。"
             : submitted
               ? "本课已提交，继续修改后可恢复对话"
               : "写下你的想法或具体遇到的困难…"}
@@ -191,12 +191,12 @@ export function LessonCompanion(props: Props) {
             {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}发送
           </Button>
         </div>
-        {sending && <Button size="sm" variant="outline" onClick={stopChat}>停止生成</Button>}
+        {sending && <Button size="sm" variant="outline" onClick={stopChat}>停止回复</Button>}
         {retryChat && !submitted && <Button size="sm" variant="outline" disabled={!canSend} onClick={retryChat}>重试上条消息</Button>}
         {fadeOpen && record.level > 0 && !submitted && (
           <div className="space-y-2">
-            <label htmlFor="fade-reason" className="text-sm">说说你现在能独立做什么，以及你的判断依据。</label>
-            <Textarea id="fade-reason" rows={2} maxLength={1000} disabled={busy} value={fadeReason} onChange={event => setFadeReason(event.target.value)} placeholder="例如：我已经能按发布者和证据比较两份资料，接下来准备自己核查……" />
+            <label htmlFor="fade-reason" className="text-sm">你现在能自己做哪一步？怎么知道自己能做了？</label>
+            <Textarea id="fade-reason" rows={2} maxLength={1000} disabled={busy} value={fadeReason} onChange={event => setFadeReason(event.target.value)} placeholder="例如：我已经能找到两份资料是谁发的，接下来想自己找原文。" />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => setFadeOpen(false)}>暂不调整</Button>
               <Button size="sm" variant="outline" disabled={!canSend || !fadeReason.trim()} onClick={() => sendMessage("fade")}>确认减少提示</Button>
@@ -204,11 +204,11 @@ export function LessonCompanion(props: Props) {
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>{aiConfigured ? "Enter 发送 · Shift + Enter 换行" : "学伴对话尚未连接，请老师在设置中配置 API。任务单可继续填写。"}</span>
-          <span>提示之后，尝试一次再问一遍</span>
+          {aiConfigured && <span>Enter 发送 · Shift + Enter 换行</span>}
+          <span>看完提示，先试一试。有困难再问。</span>
         </div>
       </div>
-      <div className="flex shrink-0 items-start gap-2 border-t px-5 py-3 text-xs leading-5 text-muted-foreground"><PanelRight size={14} className="mt-0.5 shrink-0" />AI 学伴不会替你核验网页，也不会自动评分。请把实际检索到的资料和证据带进讨论。</div>
+      <div className="flex shrink-0 items-start gap-2 border-t px-5 py-3 text-xs leading-5 text-muted-foreground"><PanelRight size={14} className="mt-0.5 shrink-0" />想聊一条资料时，把你实际搜到的标题、出处或相关内容发给学伴，一起看看它能说明什么。网页需要你自己打开查看。</div>
     </Card>
   );
 }

@@ -41,4 +41,4 @@ pnpm migrate:legacy -- --source ../data/sibian.sqlite
 - 旧版目录只读；不得直接在归档目录中继续开发。
 
 ## 当前状态
-V2 已通过本机 lint、类型检查、测试和生产构建。Chrome 已验证五课流程、教师工作台、账号审核与密码重置，以及使用模拟上游的多轮对话。仓库中的旧库副本已完成迁移与备份恢复演练。发布前仍需真实 DeepSeek、课堂设备和生产切换验收。详见 [V2 重构进度](docs/REFACTOR_STATUS.md)。
+V2 现行课程为四课时。原「单元综合实践」并入第 4 课，旧版第 5 课仍可回看和导出。早期五课基线的 Chrome 验收、旧库迁移与备份恢复演练见 [V2 重构进度](docs/REFACTOR_STATUS.md)。发布前仍需真实 DeepSeek、课堂设备和生产切换验收。

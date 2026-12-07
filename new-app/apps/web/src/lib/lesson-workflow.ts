@@ -1,13 +1,23 @@
 import type { ChatRequest, LearningRecord } from "./api";
-import type { LessonDefinition } from "./lessons";
+import { lessons, type LessonDefinition } from "./lessons";
+
+export function getLessonProgress(records: Pick<LearningRecord, "lessonId" | "status">[]) {
+  const completed = lessons.filter(lesson =>
+    records.some(record => record.lessonId === lesson.id && record.status === "submitted"),
+  );
+  return {
+    submittedCount: completed.length,
+    nextLesson: lessons.find(lesson => !completed.includes(lesson)) ?? lessons[lessons.length - 1],
+  };
+}
 
 export function getSubmissionIssue(lesson: LessonDefinition, fields: Record<string, string>) {
   if (lesson.id === 4) {
-    if (!fields.ideaOne?.trim()) return { key: "ideaOne", message: "先在“海报构想一”写下自己的第一种表达办法。" };
-    if (!fields.ideaTwo?.trim()) return { key: "ideaTwo", message: "已经有第一种构想了。再想一种不同的表达办法，填在“海报构想二”。" };
+    if (!fields.ideaOne?.trim()) return { key: "ideaOne", message: "请先写下第一种做海报的办法。" };
+    if (!fields.ideaTwo?.trim()) return { key: "ideaTwo", message: "再想一种不同的讲法，写在“海报做法二”。" };
     const normalize = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
     if (normalize(fields.ideaOne) === normalize(fields.ideaTwo)) {
-      return { key: "ideaTwo", message: "请写清第二种表达办法与第一种的区别。" };
+      return { key: "ideaTwo", message: "请写清第二种做法和第一种哪里不一样。" };
     }
   }
   const missing = lesson.fields.find(field => !fields[field.key]?.trim());

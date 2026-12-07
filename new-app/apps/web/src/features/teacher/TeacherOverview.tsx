@@ -1,9 +1,8 @@
-import { ArrowRight, ClipboardList, Download, ShieldCheck, UserCheck, type LucideIcon } from "lucide-react";
-import { Badge } from "../../components/ui/badge";
+import { ArrowRight, ClipboardList, Download, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import type { AccountPage, TeacherPage } from "../../lib/api";
-import { lessons } from "../../lib/lessons";
+import { getLessonTitle } from "../../lib/lessons";
 import { TeacherPageHeader } from "./TeacherPageHeader";
 
 type Props = {
@@ -41,9 +40,8 @@ function Stat({ label, value, hint, icon: Icon, tone }: StatProps) {
   );
 }
 
-/** 教师端工作台概览：待办数量、学习概况与操作边界说明，不做任何内容修改。 */
+/** 教师端工作台概览：学生账号数量、学习概况与操作边界说明，不做任何内容修改。 */
 export function TeacherOverview({ accounts, page, filterSummary, onOpenAccounts, onOpenRecords }: Props) {
-  const pendingTotal = accounts?.pendingTotal ?? 0;
   const total = page?.total ?? 0;
   const latest = page?.records?.[0];
   const filtered = filterSummary !== "全部记录";
@@ -56,7 +54,7 @@ export function TeacherOverview({ accounts, page, filterSummary, onOpenAccounts,
         actions={
           <>
             <Button size="sm" variant="outline" onClick={onOpenAccounts}>
-              <UserCheck size={14} />账号审核
+              <Users size={14} />账号管理
             </Button>
             <Button size="sm" onClick={onOpenRecords}>
               <ClipboardList size={14} />学习记录
@@ -67,10 +65,9 @@ export function TeacherOverview({ accounts, page, filterSummary, onOpenAccounts,
 
       <div className="grid gap-4 min-[560px]:grid-cols-3 md:grid-cols-2 lg:grid-cols-3">
         <Stat
-          label="待审核账号"
-          value={pendingTotal > 0 ? String(pendingTotal) : "0"}
-          hint={pendingTotal > 0 ? undefined : "暂无待审核的学生账号"}
-          icon={UserCheck}
+          label="学生账号总数"
+          value={accounts ? String(accounts.total) : "—"}
+          icon={Users}
           tone="green"
         />
         <Stat
@@ -83,7 +80,7 @@ export function TeacherOverview({ accounts, page, filterSummary, onOpenAccounts,
         <Stat
           label="最近更新"
           value={latest ? new Date(latest.updatedAt).toLocaleDateString() : "—"}
-          hint={latest ? `${latest.studentCode} · 第${latest.lessonId}课 ${lessons[latest.lessonId - 1].title}` : "暂无学习记录"}
+          hint={latest ? `${latest.studentCode} · 第${latest.lessonId}课 ${getLessonTitle(latest.lessonId)}` : "暂无学习记录"}
           icon={ShieldCheck}
           tone="violet"
         />
@@ -100,11 +97,10 @@ export function TeacherOverview({ accounts, page, filterSummary, onOpenAccounts,
               onClick={onOpenAccounts}
               className="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50"
             >
-              <UserCheck size={17} className="text-slate-400" />
+              <Users size={17} className="text-slate-400" />
               <span className="flex-1">
-                <span className="block text-sm font-medium">学生账号审核</span>
+                <span className="block text-sm font-medium">学生账号管理</span>
               </span>
-              {pendingTotal > 0 ? <Badge variant="outline">{pendingTotal} 个待审核</Badge> : null}
               <ArrowRight size={15} className="text-slate-300" />
             </button>
             <button

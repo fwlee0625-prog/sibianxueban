@@ -3,7 +3,7 @@ import { requireStudent, studentOwner } from "../auth.js";
 import { db } from "../database/client.js";
 import { submitChat } from "../chat.js";
 import { AppError } from "../errors.js";
-import { lessonRules } from "../lesson-rules.js";
+import { getLessonRule } from "../lesson-rules.js";
 import type { AccountRow } from "../repositories/account-repository.js";
 import { createLearningRecord, getRecordForStudent, listAccessibleRecords } from "../repositories/learning-record-repository.js";
 import { confirmContext, reopenLearningRecord, saveDraft, saveInitialAttempt, submitLearningRecord, syncAutomaticContext } from "../services/learning-record-service.js";
@@ -13,7 +13,7 @@ import { bodyOf, csvCell, recordIdOf, wrap } from "./shared.js";
 
 const router = Router();
 
-/** 学生端接口都要求已登录且通过审核的学生账号；只作用于 /records 与 /student 前缀。 */
+/** 学生端接口都要求已登录的学生账号；只作用于 /records 与 /student 前缀。 */
 router.use(["/records", "/student"], requireStudent);
 
 function accountOf(res: Response): AccountRow {
@@ -125,7 +125,7 @@ router.get("/student/export", wrap(async (req, res) => {
   if (req.query.format === "csv") {
     const headers = ["学习编号", "课时", "课程", "状态", "提示等级", "独立初答", "初答类型", "初答时间", "任务单字段(JSON)", "对话历史(JSON)", "过程版本(JSON)", "学习事件(JSON)", "前课成果(JSON)", "创建时间", "更新时间", "提交时间", "版本元数据(JSON)"];
     const rows = [headers, ...records.map(record => [
-      record.studentCode, record.lessonId, lessonRules.find(lesson => lesson.id === record.lessonId)?.title ?? record.lessonId,
+      record.studentCode, record.lessonId, getLessonRule(record.lessonId).title,
       record.status, record.level, record.initialAttempt?.text ?? "", record.initialAttempt?.kind ?? "",
       record.initialAttempt?.time ?? "", JSON.stringify(record.fields), JSON.stringify(record.messages),
       JSON.stringify(record.revisions), JSON.stringify(record.events), JSON.stringify(record.context),

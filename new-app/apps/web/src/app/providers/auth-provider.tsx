@@ -6,7 +6,7 @@ type AuthValue = {
   teacherConfigured: boolean;
   ready: boolean;
   login: (role: "student" | "teacher", username: string, password: string) => Promise<Account>;
-  register: (username: string, displayName: string, password: string) => Promise<void>;
+  register: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -39,8 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.account;
   }, []);
 
-  const register = useCallback(async (username: string, displayName: string, password: string) => {
-    await registerStudent(username, displayName, password);
+  const register = useCallback(async (username: string, password: string) => {
+    const result = await registerStudent(username, password);
+    setAccount(result.account);
   }, []);
 
   const logout = useCallback(async () => {

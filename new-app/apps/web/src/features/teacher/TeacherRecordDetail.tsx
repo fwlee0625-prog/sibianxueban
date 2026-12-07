@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import type { LearningRecord } from "../../lib/api";
-import { lessons } from "../../lib/lessons";
+import { getLessonTitle } from "../../lib/lessons";
 import { TeacherPageHeader } from "./TeacherPageHeader";
 
 type Revision = LearningRecord["revisions"][number];
@@ -61,7 +61,7 @@ export function TeacherRecordDetail({
                   <div>
                     <div className="text-lg font-semibold">{record.studentCode}</div>
                     <div className="mt-1 text-xs text-slate-500">
-                      第{record.lessonId}课 · {lessons[record.lessonId - 1].title}
+                      第{record.lessonId}课 · {getLessonTitle(record.lessonId)}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

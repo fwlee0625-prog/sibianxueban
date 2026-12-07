@@ -1,5 +1,5 @@
 /**
- * 学生端课时的固定三步流程：写独立初答 → 交流并完善想法 → 提交任务单。
+ * 学生端课时的固定三步流程：写独立初答 → 和学伴聊一聊 → 提交任务单。
  * 这里只放纯逻辑，供界面与测试共用；实际内容渲染在 features/student/LessonWorkspace.tsx。
  */
 export type LessonStepId = 1 | 2 | 3;
@@ -10,8 +10,8 @@ export type LessonStep = {
 };
 
 export const lessonSteps: LessonStep[] = [
-  { id: 1, label: "写下独立初答" },
-  { id: 2, label: "交流并完善想法" },
+  { id: 1, label: "先写自己的想法" },
+  { id: 2, label: "和学伴聊一聊" },
   { id: 3, label: "提交任务单" },
 ];
 
@@ -51,13 +51,13 @@ export const stepGuide = (step: LessonStepId, record: StepRecord | null | undefi
   const submitted = record?.status === "submitted";
   if (step === 1) {
     return hasInitial
-      ? { title: "第 1 步：写独立初答", hint: "独立初答已确认，不能覆盖。你可以回第 2 步继续和学伴交流。" }
-      : { title: "第 1 步：写独立初答", hint: "现在做第 1 步：在下方写出自己的想法或具体困难。" };
+      ? { title: "第 1 步：先写自己的想法", hint: "你第一次写的内容已保存。可以回第 2 步继续和学伴聊。" }
+      : { title: "第 1 步：先写自己的想法", hint: "第 1 步先自己试试。在下方写下你的想法，或说清卡在哪里。" };
   }
   if (step === 2) {
-    return { title: "第 2 步：交流并完善想法", hint: "现在做第 2 步：与学伴交流，把自己的想法讲清楚，再进入任务单。" };
+    return { title: "第 2 步：和学伴聊一聊", hint: "第 2 步和学伴聊聊刚才写的内容。想得更清楚后，就可以去填任务单。" };
   }
   return submitted
-    ? { title: "第 3 步：提交任务单", hint: "本课任务单已提交，过程与历史版本都已保留。" }
-    : { title: "第 3 步：提交任务单", hint: "现在做第 3 步：补全任务单，点击底部“提交任务”。" };
+    ? { title: "第 3 步：提交任务单", hint: "本课任务单已提交。你可以打开任务单，查看之前保存过的内容。" }
+    : { title: "第 3 步：提交任务单", hint: "第 3 步打开任务单。填完后，点底部的“提交任务”。" };
 };

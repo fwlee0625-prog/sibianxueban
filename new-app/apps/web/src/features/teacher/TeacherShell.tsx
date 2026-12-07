@@ -12,8 +12,6 @@ export type TeacherMenuItem = {
   icon: LucideIcon;
   /** 当前是否处于该功能下，由路由层根据 URL 判定。 */
   active?: boolean;
-  /** 待办数量角标，例如待审核账号数。 */
-  badge?: number;
 };
 
 type Props = {
@@ -26,7 +24,7 @@ type Props = {
 
 /**
  * 教师端外壳：左侧功能菜单 + 右侧内容区。
- * 菜单项、激活态与角标由路由层传入，功能组件本身不读取 URL，便于在路由之外复用。
+ * 菜单项和激活态由路由层传入，功能组件本身不读取 URL，便于在路由之外复用。
  */
 export function TeacherShell({ items, userName, roleLabel, onLogout, children }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -60,12 +58,6 @@ export function TeacherShell({ items, userName, roleLabel, onLogout, children }:
           >
             <Icon size={17} className={item.active ? "text-[var(--app-highlight)]" : "text-muted-foreground"} aria-hidden="true" />
             <span className="flex-1 truncate font-medium">{item.label}</span>
-            {typeof item.badge === "number" && item.badge > 0 && (
-              <span className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
-                "bg-[var(--app-highlight)] text-[var(--app-highlight-ink)]",
-              )}>{item.badge}</span>
-            )}
           </Link>
         );
       })}

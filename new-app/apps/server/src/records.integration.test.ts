@@ -127,7 +127,12 @@ describe("learning record service integration",()=>{
     const owner="visitor:poster-test",studentCode="S2026_06";
     const record=records.createLearningRecord(owner,studentCode,4);
     records.saveInitialAttempt(owner,record.id,studentCode,"我想制作一张帮助同学核查网络信息的海报","answer");
-    const sameIdea={initial:"我会核查信息来源",revised:"结论需要有可靠来源",ideaOne:"用步骤图说明核查来源",ideaTwo:"用步骤图说明核查来源",reason:"步骤图更清楚",reflection:"证据需要核查"};
+    const sameIdea = {
+      initial: "我会核查信息来源", revised: "结论需要有可靠来源", reflection: "证据需要核查",
+      ideaOne: "用步骤图说明核查来源", ideaTwo: "用步骤图说明核查来源", reason: "步骤图更清楚",
+      feedback: "同学提醒我写上出处", improvements: "加出处并放大步骤标题",
+      finalPoster: "海报终稿.png", unitReflection: "下次也会先核对出处",
+    };
     records.saveDraft(owner,record.id,studentCode,sameIdea);
     expectError(()=>records.submitLearningRecord(owner,record.id,studentCode),"POSTER_IDEAS_NOT_DISTINCT");
     const submitted=records.saveDraft(owner,record.id,studentCode,{ideaTwo:"用真假案例对照说明核查方法"});

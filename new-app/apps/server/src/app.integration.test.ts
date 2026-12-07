@@ -97,17 +97,10 @@ async function loginTeacher() {
   return teacher;
 }
 
-/** 注册学生账号并由教师审核通过，返回已登录的学生客户端。 */
-async function approvedStudent(username: string, teacher: Awaited<ReturnType<typeof loginTeacher>>) {
-  const pending = client();
-  const registered = await pending.request("/auth/register", json("POST", { username, displayName: `${username} 同学`, password: studentPassword }));
-  expect(registered.status).toBe(201);
-  const { account }: { account: Account } = await registered.json();
-  const review = await teacher.request(`/teacher/accounts/${account.id}/review`, json("POST", { decision: "approve" }));
-  expect(review.status).toBe(200);
+async function registeredStudent(username: string) {
   const student = client();
-  const login = await student.request("/auth/login", json("POST", { role: "student", username, password: studentPassword }));
-  expect(login.status).toBe(200);
+  const registered = await student.request("/auth/register", json("POST", { username, password: studentPassword }));
+  expect(registered.status).toBe(201);
   return student;
 }
 
@@ -116,7 +109,7 @@ describe("教师端 AI 设置", () => {
     const path = "/teacher/settings/deepseek";
     const anonymous = client();
     const teacher = await loginTeacher();
-    const student = await approvedStudent("ai_settings_student", teacher);
+    const student = await registeredStudent("ai_settings_student");
     const update = json("PUT", { apiKey: "new-test-key" });
     const remove = json("DELETE", {});
     for (const init of [undefined, update, remove]) {
@@ -150,83 +143,63 @@ describe("教师端 AI 设置", () => {
   });
 });
 
-describe("账号登录与审核", () => {
-  it("blocks anonymous access and requires teacher approval before a registered student can log in", async () => {
+describe("学生注册与账号登录", () => {
+  it("creates and signs in a student directly with their seat number", async () => {
     const anonymous = client();
     const status = await anonymous.request("/status");
     expect(status.status).toBe(200);
     expect(await status.json()).toMatchObject({ data: { authenticated: false, role: null, teacherConfigured: true } });
     await expectError(await anonymous.request("/records"), 401, "AUTH_REQUIRED");
-    await expectError(await anonymous.request("/teacher/records"), 401, "AUTH_REQUIRED");
-
-    const pending = client();
-    await expectError(await pending.request("/auth/register", json("POST", { username: "ab", displayName: "太短", password: studentPassword })), 400, "INVALID_USERNAME");
-    await expectError(await pending.request("/auth/register", json("POST", { username: "stu_one", displayName: "同学", password: "short" })), 400, "INVALID_PASSWORD");
-    await expectError(await pending.request("/auth/register", json("POST", { username: "stu_one", displayName: "同学", password: studentPassword }, "https://other.example")), 403, "INVALID_ORIGIN");
-
-    const registered = await pending.request("/auth/register", json("POST", { username: "stu_one", displayName: "张小明", password: studentPassword }));
-    expect(registered.status).toBe(201);
-    expect(await registered.json()).toMatchObject({ pending: true, account: { username: "stu_one", role: "student", status: "pending", studentCode: "STU_ONE" } });
-    await expectError(await pending.request("/auth/register", json("POST", { username: "STU_ONE", displayName: "重复", password: studentPassword })), 409, "USERNAME_TAKEN");
-
-    // 未审核前不能登录，也不能用学生标签登录教师账号。
-    await expectError(await pending.request("/auth/login", json("POST", { role: "student", username: "stu_one", password: studentPassword })), 403, "ACCOUNT_PENDING");
-    await expectError(await pending.request("/auth/login", json("POST", { role: "student", username: "teacher", password: teacherPassword })), 403, "ROLE_MISMATCH");
-    await expectError(await pending.request("/auth/login", json("POST", { role: "teacher", username: "stu_one", password: studentPassword })), 403, "ROLE_MISMATCH");
-    await expectError(await pending.request("/auth/login", json("POST", { role: "student", username: "stu_one", password: "wrong-password" })), 401, "INVALID_CREDENTIALS");
-    await expectError(await pending.request("/auth/login", json("POST", { role: "admin", username: "stu_one", password: studentPassword })), 400, "INVALID_ROLE");
-
-    const teacher = await loginTeacher();
-    const list = await teacher.request("/teacher/accounts?status=pending");
-    expect(list.status).toBe(200);
-    const page: AccountPage = await list.json();
-    expect(page.pendingTotal).toBe(1);
-    expect(page.accounts[0]).toMatchObject({ username: "stu_one", displayName: "张小明", status: "pending", studentCode: "STU_ONE" });
-    expect(page.accounts[0]).not.toHaveProperty("password_hash");
-    expect(page.accounts[0]).not.toHaveProperty("passwordHash");
-
-    // 未登录不能审核账号。
-    await expectError(await pending.request("/teacher/accounts?status=pending"), 401, "AUTH_REQUIRED");
-    await expectError(await teacher.request("/teacher/accounts/nonexistent/review", json("POST", { decision: "approve" })), 404, "ACCOUNT_NOT_FOUND");
-    await expectError(await teacher.request(`/teacher/accounts/${page.accounts[0]!.id}/review`, json("POST", { decision: "reject" })), 400, "REJECT_REASON_REQUIRED");
-
-    const approved = await teacher.request(`/teacher/accounts/${page.accounts[0]!.id}/review`, json("POST", { decision: "approve" }));
-    expect(approved.status).toBe(200);
-    expect(await approved.json()).toMatchObject({ account: { status: "approved" } });
+    await expectError(await anonymous.request("/teacher/accounts"), 401, "AUTH_REQUIRED");
 
     const student = client();
-    const login = await student.request("/auth/login", json("POST", { role: "student", username: "stu_one", password: studentPassword }));
-    expect(login.status).toBe(200);
-    expect(login.headers.getSetCookie()[0]).toMatch(/sibian_account=.*HttpOnly; Secure; SameSite=Lax/i);
-    const me = await student.request("/auth/me");
-    expect(await me.json()).toMatchObject({ account: { username: "stu_one", role: "student", studentCode: "STU_ONE" } });
-    // 学生账号不能进入教师端。
+    await expectError(await student.request("/auth/register", json("POST", { username: "ab", password: studentPassword })), 400, "INVALID_USERNAME");
+    await expectError(await student.request("/auth/register", json("POST", { username: "07", password: "short" })), 400, "INVALID_PASSWORD");
+    await expectError(await student.request("/auth/register", json("POST", { username: "07", password: studentPassword }, "https://other.example")), 403, "INVALID_ORIGIN");
+
+    const registered = await student.request("/auth/register", json("POST", { username: "07", password: studentPassword }));
+    expect(registered.status).toBe(201);
+    expect(registered.headers.getSetCookie()[0]).toMatch(/sibian_account=.*HttpOnly; Secure; SameSite=Lax/i);
+    const { account }: { account: Account } = await registered.json();
+    expect(account).toMatchObject({ username: "07", displayName: "07", role: "student", status: "approved", studentCode: "07" });
+    expect(account).not.toHaveProperty("passwordHash");
+    expect(await (await student.request("/auth/me")).json()).toMatchObject({ account: { id: account.id, studentCode: "07" } });
+    expect((await student.request("/records", json("POST", { studentCode: "07", lessonId: 1 }))).status).toBe(201);
     await expectError(await student.request("/teacher/records"), 403, "FORBIDDEN_ROLE");
+
+    await expectError(await anonymous.request("/auth/register", json("POST", { username: "07", password: studentPassword })), 409, "USERNAME_TAKEN");
+    await registeredStudent("seat_08");
+    await expectError(await anonymous.request("/auth/register", json("POST", { username: "SEAT_08", password: studentPassword })), 409, "USERNAME_TAKEN");
+
+    await expectError(await anonymous.request("/auth/login", json("POST", { role: "student", username: "teacher", password: teacherPassword })), 403, "ROLE_MISMATCH");
+    await expectError(await anonymous.request("/auth/login", json("POST", { role: "teacher", username: "07", password: studentPassword })), 403, "ROLE_MISMATCH");
+    await expectError(await anonymous.request("/auth/login", json("POST", { role: "student", username: "07", password: "wrong-password" })), 401, "INVALID_CREDENTIALS");
+    await expectError(await anonymous.request("/auth/login", json("POST", { role: "admin", username: "07", password: studentPassword })), 400, "INVALID_ROLE");
+
+    const teacher = await loginTeacher();
+    const list = await teacher.request("/teacher/accounts");
+    expect(list.status).toBe(200);
+    const page: AccountPage = await list.json();
+    expect(page.accounts).toContainEqual(account);
 
     const logout = await student.request("/auth/logout", json("POST", {}));
     expect(logout.headers.getSetCookie()[0]).toMatch(/sibian_account=;.*HttpOnly; Secure; SameSite=Lax/i);
     expect(await (await student.request("/auth/me")).json()).toMatchObject({ account: null });
     await expectError(await student.request("/records"), 401, "AUTH_REQUIRED");
+    expect((await student.request("/auth/login", json("POST", { role: "student", username: "07", password: studentPassword }))).status).toBe(200);
   });
 
-  it("keeps a rejected account from logging in and explains the reason", async () => {
-    const teacher = await loginTeacher();
-    const pending = client();
-    const registered = await pending.request("/auth/register", json("POST", { username: "stu_reject", displayName: "李四", password: studentPassword }));
-    const { account }: { account: Account } = await registered.json();
-    const rejected = await teacher.request(`/teacher/accounts/${account.id}/review`, json("POST", { decision: "reject", reason: "请补充班级信息" }));
-    expect(rejected.status).toBe(200);
-    const attempt = await pending.request("/auth/login", json("POST", { role: "student", username: "stu_reject", password: studentPassword }));
-    expect(attempt.status).toBe(403);
-    const failure: ApiFailure = await attempt.json();
-    expect(failure.error.code).toBe("ACCOUNT_REJECTED");
-    expect(failure.error.message).toContain("请补充班级信息");
+  it("accepts a single-digit seat number for registration and learning records", async () => {
+    const student = await registeredStudent("7");
+    const result = await student.request("/records", json("POST", { studentCode: "7", lessonId: 1 }));
+    expect(result.status).toBe(201);
+    expect(await result.json()).toMatchObject({ record: { studentCode: "7" } });
   });
 
   it("lets a teacher reset a student password once and invalidates the old one", async () => {
     const teacher = await loginTeacher();
-    const student = await approvedStudent("reset_pwd", teacher);
-    const page: AccountPage = await (await teacher.request("/teacher/accounts?status=approved")).json();
+    const student = await registeredStudent("reset_pwd");
+    const page: AccountPage = await (await teacher.request("/teacher/accounts")).json();
     const target = page.accounts.find(item => item.username === "reset_pwd");
     expect(target).toBeDefined();
 
@@ -251,9 +224,8 @@ describe("账号登录与审核", () => {
 
 describe("HTTP API", () => {
   it("scopes learner data to the signed account session", async () => {
-    const teacher = await loginTeacher();
-    const student = await approvedStudent("scope_01", teacher);
-    const other = await approvedStudent("scope_02", teacher);
+    const student = await registeredStudent("scope_01");
+    const other = await registeredStudent("scope_02");
 
     await expectError(await student.request("/records", json("POST", { studentCode: "S_01", lessonId: 1 }, "https://other.example")), 403, "INVALID_ORIGIN");
     await expectError(await student.request("/records", { ...json("POST", {}), body: "{" }), 400, "INVALID_JSON");
@@ -277,7 +249,7 @@ describe("HTTP API", () => {
 
   it("serves authenticated teacher summaries, filters and downloads", async () => {
     const teacher = await loginTeacher();
-    const student = await approvedStudent("export_01", teacher);
+    const student = await registeredStudent("export_01");
     const studentCode = "EXPORT_01";
     const create = (lessonId: number) => student.request("/records", json("POST", { studentCode, lessonId }));
     const { record }: { record: LearningRecord } = await (await create(1)).json();
@@ -317,7 +289,7 @@ describe("HTTP API", () => {
       expect(csv.headers.get("content-disposition")).toMatch(/^attachment;.*\.csv/);
       expect(await csv.text()).toContain("'=我先尝试");
       if (user === student) {
-        const importer = await approvedStudent("copies_01", teacher);
+        const importer = await registeredStudent("copies_01");
         const imported = await importer.request("/student/import", json("POST", { ...payload, studentCode: "COPIES_01" }));
         expect(imported.status).toBe(201);
         expect(await imported.json()).toMatchObject({ imported: 2 });
@@ -325,10 +297,18 @@ describe("HTTP API", () => {
     }
   });
 
-  it("submits all five lessons and retries an AI reply through the same HTTP message ID", async () => {
+  it("submits all four lessons and retries an AI reply through the same HTTP message ID", async () => {
+    const { completeDeepSeekChat } = await import("./integrations/deepseek-client.js");
     const teacher = await loginTeacher();
-    const student = await approvedStudent("five_lessons", teacher);
-    const studentCode = "FIVE_LESSONS";
+    const student = await registeredStudent("four_lessons");
+    const studentCode = "FOUR_LESSONS";
+    const expectedIndicators = {
+      1: ["PS1", "PS2"],
+      2: ["DM1", "DM2", "DM3"],
+      3: ["PS1", "PS2", "PS3", "DM2", "DM3"],
+      4: ["CT1", "CT2", "CT3", "CR1", "CR2", "PS3", "DM1", "DM2", "DM3", "CR3"],
+    };
+    const coveredIndicators = new Set<string>();
     let previousId: string | undefined;
     for (const lesson of lessonRules) {
       const create = await student.request("/records", json("POST", { studentCode, lessonId: lesson.id }));
@@ -358,7 +338,6 @@ describe("HTTP API", () => {
         expect(retry.status).toBe(200);
         const result: ChatResponse = await retry.json();
         expect(result.record.messages.filter(item => item.id === message.messageId)).toHaveLength(1);
-        const { completeDeepSeekChat } = await import("./integrations/deepseek-client.js");
         let startModel!: () => void;
         const modelStarted = new Promise<void>(resolve => { startModel = resolve; });
         let stopModel!: () => void;
@@ -387,7 +366,19 @@ describe("HTTP API", () => {
         const reduced = await post("/chat", { messageId: "independent", stage: "reflect", action: "fade", reason: "我已经能按主题和用途拆分检索任务" });
         expect(await reduced.json()).toMatchObject({ record: { level: 0 }, reply: { level: 0 } });
         expect(vi.mocked(completeDeepSeekChat).mock.lastCall?.[0][0]?.content).toContain("【当前支持级别】0级");
+      } else {
+        const response = await post("/chat", { messageId: `lesson-${lesson.id}`, message: attempt, stage: "explore" });
+        expect(response.status).toBe(200);
       }
+
+      const systemMessage = vi.mocked(completeDeepSeekChat).mock.lastCall?.[0][0];
+      expect(systemMessage?.role).toBe("system");
+      const indicatorIds = Array.from(
+        (systemMessage?.content ?? "").matchAll(/^(?:PS|DM|CT|CR)[1-3] .+：学生能够.+$/gm),
+        match => match[0].slice(0, 3),
+      );
+      expect(indicatorIds).toEqual(expectedIndicators[lesson.id]);
+      indicatorIds.forEach(id => coveredIndicators.add(id));
 
       const fields = { ...Object.fromEntries(lesson.fields.map(field => [field.key, `我已完成任务单的${field.label}部分`])), initial: attempt };
       expect((await student.request(path, json("PUT", { studentCode, fields }))).status).toBe(200);
@@ -398,6 +389,9 @@ describe("HTTP API", () => {
       const repeated: { record: LearningRecord } = await (await saveVersion()).json();
       expect(repeated.record.revisions).toEqual(saved.record.revisions);
       if (lesson.id === 4) {
+        await student.request(path, json("PUT", { studentCode, fields: { improvements: "" } }));
+        await expectError(await post("/submit"), 400, "REQUIRED_FIELD_MISSING");
+        expect((await student.request(path, json("PUT", { studentCode, fields }))).status).toBe(200);
         await student.request(path, json("PUT", { studentCode, fields: { ideaOne: "Ａ 流程图", ideaTwo: "a流程图" } }));
         await expectError(await post("/submit"), 400, "POSTER_IDEAS_NOT_DISTINCT");
         expect((await student.request(path, json("PUT", { studentCode, fields }))).status).toBe(200);
@@ -405,28 +399,80 @@ describe("HTTP API", () => {
       const submitted = await post("/submit");
       expect(submitted.status).toBe(200);
       expect(await submitted.json()).toMatchObject({ submitted: true, record: { status: "submitted" } });
-      if (lesson.id === 5) {
-        const reopened = await post("/reopen");
-        expect(await reopened.json()).toMatchObject({ record: { status: "draft", revisions: expect.arrayContaining([
-          expect.objectContaining({ reason: "submitted" }), expect.objectContaining({ reason: "reopened" }),
-        ]) } });
-      }
       previousId = record.id;
     }
+    expect(coveredIndicators.size).toBe(12);
     const submitted = await teacher.request(`/teacher/records?studentCode=${studentCode}&status=submitted`);
     expect(await submitted.json()).toMatchObject({
       total: 4, records: expect.arrayContaining([expect.objectContaining({ status: "submitted", lessonId: 4 })]),
     });
+    const reopened = await student.request(`/records/${previousId}/reopen`, json("POST", { studentCode }));
+    expect(await reopened.json()).toMatchObject({ record: { status: "draft", revisions: expect.arrayContaining([
+      expect.objectContaining({ reason: "submitted" }), expect.objectContaining({ reason: "reopened" }),
+    ]) } });
     const draft = await teacher.request(`/teacher/records?studentCode=${studentCode}&status=draft`);
     expect(await draft.json()).toMatchObject({ total: 1, records: [{ id: previousId, status: "draft" }] });
   });
 
-  it("uses updated earlier drafts in the AI prompt and preserves superseded and submitted snapshots", async () => {
+  it("keeps old fourth-lesson submissions and fifth-lesson archives accessible without rewriting them", async () => {
     const teacher = await loginTeacher();
-    const student = await approvedStudent("context_auto", teacher);
-    const other = await approvedStudent("context_other", teacher);
+    const student = await registeredStudent("archived_lessons");
+    const other = await registeredStudent("another_archive");
+    const studentCode = "ARCHIVED_LESSONS";
+    const { account }: { account: Account } = await (await student.request("/auth/me")).json();
+    const { db } = await import("./database/client.js");
+    const created = await student.request("/records", json("POST", { lessonId: 4 }));
+    const { record: fresh }: { record: LearningRecord } = await created.json();
+    const stamp = fresh.updatedAt;
+    const initialAttempt = { text: "我想帮助同学核对网上消息的出处", kind: "answer", time: stamp, provenance: "before_ai" } as const;
+    const fields = { initial: initialAttempt.text, revised: "核对原出处", reason: "选流程图", reflection: "缩小结论范围", ideaOne: "流程图", ideaTwo: "小故事" };
+    const oldFourth: LearningRecord = {
+      ...fresh, initialAttempt, fields, status: "submitted", submittedAt: stamp,
+      revisions: [{ id: "old-fourth-version", time: stamp, fields, status: "submitted", reason: "submitted", context: [] }],
+    };
+    const archive: LearningRecord = {
+      ...fresh, id: "lesson-five-archive", lessonId: 5, initialAttempt,
+      fields: { initial: initialAttempt.text, revised: "我改好了海报", reason: "同学提出意见", reflection: "以后注意出处" },
+      messages: [{ id: "old-message", role: "assistant", content: "旧版学伴回复", source: "ai", time: stamp }],
+      context: [{ lessonId: 4, recordId: oldFourth.id, summary: "海报初稿", confirmedAt: stamp, sourceUpdatedAt: stamp }],
+    };
+    const owner = `account:${account.id}`;
+    db.prepare("UPDATE learning_records SET status = 'submitted', payload_json = ? WHERE owner_id = ? AND id = ?")
+      .run(JSON.stringify(oldFourth), owner, oldFourth.id);
+    db.prepare("INSERT INTO learning_records(owner_id,id,student_code,lesson_id,status,payload_json,created_at,updated_at) VALUES(?,?,?,5,'draft',?,?,?)")
+      .run(owner, archive.id, studentCode, JSON.stringify(archive), stamp, stamp);
 
-    async function create(learner: Awaited<ReturnType<typeof approvedStudent>>, lessonId: number) {
+    const archivePath = `/records/${archive.id}`;
+    await expectError(await student.request("/records", json("POST", { lessonId: 5 })), 400, "INVALID_LESSON");
+    await expectError(await other.request(archivePath), 404, "RECORD_NOT_FOUND");
+    await expectError(await student.request(archivePath, json("PUT", { fields: { revised: "尝试改写" } })), 409, "LESSON_ARCHIVED");
+    for (const endpoint of ["reopen", "submit", "context", "initial-attempt", "chat"]) {
+      await expectError(await student.request(`${archivePath}/${endpoint}`, json("POST", {
+        messageId: "archive-chat", stage: "explore", message: "可以继续修改吗",
+      })), 409, "LESSON_ARCHIVED");
+    }
+    expect(await (await student.request(archivePath)).json()).toEqual({ record: archive });
+    expect(await (await student.request("/student/export")).json()).toMatchObject({
+      records: expect.arrayContaining([archive, oldFourth]),
+    });
+    expect(await (await teacher.request(`/teacher/records?studentCode=${studentCode}&lessonId=5`)).json()).toMatchObject({
+      total: 1, records: [{ id: archive.id, lessonId: 5 }],
+    });
+    const imported = await student.request("/student/import", json("POST", { product: "sibianxueban", schemaVersion: 1, records: [archive] }));
+    expect(await imported.json()).toMatchObject({ imported: 1 });
+
+    const fourthPath = `/records/${oldFourth.id}`;
+    expect(await (await student.request(fourthPath)).json()).toEqual({ record: oldFourth });
+    const reopened = await student.request(`${fourthPath}/reopen`, json("POST", {}));
+    expect(await reopened.json()).toMatchObject({ record: { fields, status: "draft", revisions: expect.arrayContaining(oldFourth.revisions) } });
+    await expectError(await student.request(`${fourthPath}/submit`, json("POST", {})), 400, "REQUIRED_FIELD_MISSING");
+  });
+
+  it("uses updated earlier drafts in the AI prompt and preserves superseded and submitted snapshots", async () => {
+    const student = await registeredStudent("context_auto");
+    const other = await registeredStudent("context_other");
+
+    async function create(learner: Awaited<ReturnType<typeof registeredStudent>>, lessonId: number) {
       const { record }: { record: LearningRecord } = await (await learner.request("/records", json("POST", { lessonId }))).json();
       return record;
     }

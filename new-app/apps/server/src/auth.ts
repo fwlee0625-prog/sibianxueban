@@ -59,7 +59,7 @@ export function endAccountSession(res: Response) {
   clearCookie(res, ACCOUNT_COOKIE);
 }
 
-/** 读取当前登录账号；会话失效、账号被驳回或角色不符时返回 null。 */
+/** 读取当前登录账号；会话失效或账号未启用时返回 null。 */
 export function currentAccount(req: Request): AccountRow | null {
   const id = verifyToken(cookieValue(req, ACCOUNT_COOKIE), "account");
   if (!id) return null;

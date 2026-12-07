@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fetchRecords, importTaskCopies, type LearningRecord } from "../../lib/api";
-import { lessons, type LessonDefinition } from "../../lib/lessons";
+import type { LessonDefinition } from "../../lib/lessons";
+import { getLessonProgress } from "../../lib/lesson-workflow";
 import { useAuth } from "./auth-provider";
 import { useNotice } from "./notice-provider";
 
@@ -28,14 +29,7 @@ export function StudentSessionProvider({ children }: { children: ReactNode }) {
   const { setNotice, setError } = useNotice();
 
   const studentRecords = useMemo(() => records.filter(record => record.studentCode === studentCode), [records, studentCode]);
-  const submittedCount = useMemo(
-    () => new Set(studentRecords.filter(record => record.status === "submitted").map(record => record.lessonId)).size,
-    [studentRecords],
-  );
-  const nextLesson = useMemo(
-    () => lessons.find(item => !studentRecords.some(record => record.lessonId === item.id && record.status === "submitted")) ?? lessons[4],
-    [studentRecords],
-  );
+  const { submittedCount, nextLesson } = useMemo(() => getLessonProgress(studentRecords), [studentRecords]);
 
   const upsertRecord = useCallback((record: LearningRecord) => {
     setRecords(current => current.some(item => item.id === record.id)

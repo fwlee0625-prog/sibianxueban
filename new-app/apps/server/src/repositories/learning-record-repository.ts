@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../database/client.js";
 import { AppError } from "../errors.js";
 import { learnerIdFor } from "../auth.js";
-import { validAccessibleStudentCode, validLegacyStudentCode, validLessonId, validStudentCode } from "../lesson-rules.js";
+import { validAccessibleStudentCode, validLegacyStudentCode, validActiveLessonId, validStudentCode } from "../lesson-rules.js";
 import { promptVersion } from "../prompt.js";
 import type { LearningRecord } from "../records.js";
 import type { LessonId } from "../lesson-rules.js";
@@ -71,7 +71,7 @@ export function createLearningRecord(viewerOwner:string, studentCode:string, les
     );
     if(!existingLegacy) throw new AppError(400,"INVALID_STUDENT_CODE","新学习编号请使用2–20位大写字母、数字、下划线或连字符；旧版编号仅可继续访问已有学习数据。");
   }
-  if (!validLessonId(lessonId)) throw new AppError(400,"INVALID_LESSON","课时编号不正确。");
+  if (!validActiveLessonId(lessonId)) throw new AppError(400,"INVALID_LESSON","现行课程为第 1 至第 4 课。");
   const owner = resolveOwner(viewerOwner,studentCode);
   const existing = db.prepare("SELECT * FROM learning_records WHERE owner_id=? AND student_code=? AND lesson_id=? ORDER BY updated_at DESC LIMIT 1").get(owner,studentCode,lessonId) as Row | undefined;
   if (existing) return { ...parseRow(existing), learnerId: learnerIdFor(owner,studentCode) };
